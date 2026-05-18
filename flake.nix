@@ -3,11 +3,17 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    dagger = {
+      url = "github:dagger/nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = {
     self,
     nixpkgs,
+    dagger,
   }: let
     systems = [
       "x86_64-linux"
@@ -22,14 +28,16 @@
       pkgs = import nixpkgs {inherit system;};
     in {
       default = pkgs.mkShell {
-        packages = with pkgs; [
-          deno
-          git
-          nixfmt-rfc-style
+        packages = [
+          dagger.packages.${system}.dagger
+          pkgs.deno
+          pkgs.git
+          pkgs.nixfmt-rfc-style
         ];
 
         shellHook = ''
           export DENO_DIR="$PWD/.deno"
+          echo "Dagger: $(dagger version | head -n 1)"
           echo "Deno: $(deno --version | head -n 1)"
         '';
       };

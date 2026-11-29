@@ -34,4 +34,4 @@ jobs:
             lint-range
             --source=.
             --from=${{ github.event.pull_request.base.sha }}
-            --to=${{ github.event.pull_request.head.sha }}
+            --to=${{ github.event.pull_request.head.sha }}# flight-check

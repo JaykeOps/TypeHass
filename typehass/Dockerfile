@@ -5,7 +5,14 @@ ENV LOG_LEVEL=info
 
 WORKDIR /app
 
-RUN apk add --no-cache deno
+# Deno is pinned so the same commit always builds the same image. Alpine keeps
+# only the newest build of a package in each branch, so an old pin stops
+# installing once Alpine updates Deno; Renovate proposes the new pin as a
+# fix(deps) PR. When the base image moves to a new Alpine branch, change the
+# alpine_3_NN part of depName below to match.
+# renovate: datasource=repology depName=alpine_3_24/deno versioning=loose
+ARG DENO_VERSION=2.7.4-r2
+RUN apk add --no-cache "deno=${DENO_VERSION}"
 
 COPY import_map.json /app/import_map.json
 COPY src /app/src

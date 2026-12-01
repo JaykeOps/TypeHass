@@ -31,6 +31,15 @@
       "packageNameTemplate": "dagger/dagger",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver"
+    },
+    {
+      "description": "Alpine packages pinned in the Dockerfile through a `# renovate:` comment above an `ARG <NAME>_VERSION=` line",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(\\s+versioning=(?<versioning>\\S+))?\\s+ARG\\s+[A-Z0-9_]+_VERSION=(?<currentValue>\\S+)"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
     }
   ],
   "packageRules": [
@@ -55,6 +64,11 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/home-assistant/base"],
       "versioning": "regex:^(?<compatibility>\\d+\\.\\d+)-(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Alpine packages in the Add-on image ship to users, so their bumps cut a Release (overrides the ci rule for custom.regex)",
+      "matchDatasources": ["repology"],
       "semanticCommitType": "fix"
     }
   ]

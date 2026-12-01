@@ -6,7 +6,7 @@ name: release
 # finishes a run that tagged and then failed: it adds only the missing Store
 # commit and/or GitHub Release, so any failed Release is fixed by a rerun.
 # All logic lives in the module; locally, the same commands are
-# `dagger -m github.com/JaykeOps/daggerverse/release@<tag> call plan
+# `dagger -m github.com/JaykeOps/daggerverse/ha-addon-release@<tag> call plan
 # --source=. --addon=typehass json`.
 
 on:
@@ -54,7 +54,7 @@ jobs:
         with:
           version: v0.21.12
           verb: call
-          module: github.com/JaykeOps/daggerverse/release@v0.3.0
+          module: github.com/JaykeOps/daggerverse/ha-addon-release@v0.3.0
           args: >
             plan --source=. --addon=typehass
             publish-images
@@ -99,7 +99,7 @@ jobs:
         with:
           version: v0.21.12
           verb: call
-          module: github.com/JaykeOps/daggerverse/release@v0.3.0
+          module: github.com/JaykeOps/daggerverse/ha-addon-release@v0.3.0
           args: >
             plan --source=. --addon=typehass --releases="$RELEASES"
             publish

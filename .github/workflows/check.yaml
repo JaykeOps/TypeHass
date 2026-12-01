@@ -17,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # Same command as locally: dagger call check --source=.
       - name: Type-check, lint, test and build the Add-on images

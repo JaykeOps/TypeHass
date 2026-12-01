@@ -43,10 +43,10 @@ jobs:
           # Keep the token out of .git/config, which is passed to Dagger.
           persist-credentials: false
 
-      # Without --releases the plan assumes every tag has a GitHub Release
-      # (this job can't read them). That only ever turns the publish job's
-      # plan from `release` into `catch-up`, never the reverse, so this job
-      # never skips images the publish job needs.
+      # This job can't read GitHub Releases, so it omits --releases. That
+      # can't change which images are built: --releases only adds the
+      # missing GitHub Releases (including earlier tags' Releases) to the
+      # plan and never turns a `release` into a `catch-up`.
       - name: Plan the Release, then build and push the amd64 and aarch64 images
         uses: dagger/dagger-for-github@v8.4.1
         env:
@@ -87,9 +87,10 @@ jobs:
             --json tagName --jq '.[].tagName' | paste -sd, -)
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
-      # The plan is deterministic for the commit, Store and Releases, so this
-      # is the build job's plan, or `catch-up` where the build job assumed a
-      # GitHub Release exists.
+      # The plan is deterministic for the commit, Store and Releases.
+      # --releases only adds the missing GitHub Releases (including earlier
+      # tags' Releases) and never turns a `release` into a `catch-up`, so
+      # this plan releases the same version as the build job's plan.
       - name: Plan the Release, then tag, append to store and create the GitHub Release
         uses: dagger/dagger-for-github@v8.4.1
         env:

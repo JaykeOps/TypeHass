@@ -1,0 +1,28 @@
+name: check
+
+on:
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # This name is the required status check on master. Renaming it breaks
+    # branch protection until the repository settings are updated too.
+    name: Check Add-on
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Same command as locally: dagger call check --source=.
+      - name: Type-check, lint, test and build amd64 and aarch64
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: v0.21.12
+          verb: call
+          args: check --source=.

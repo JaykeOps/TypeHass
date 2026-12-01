@@ -24,6 +24,7 @@ RUN if [ -z "${BUILD_VERSION}" ]; then \
 LABEL \
   io.hass.version="${BUILD_VERSION}" \
   io.hass.type="app" \
-  io.hass.arch="aarch64|amd64"
+  io.hass.arch="aarch64|amd64" \
+  org.opencontainers.image.source="https://github.com/JaykeOps/TypeHass"
 
 CMD [ "/run.sh" ]

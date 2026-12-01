@@ -12,20 +12,24 @@ import {
   object,
   Platform,
 } from "@dagger.io/dagger";
+import { parse } from "yaml";
 
 const DENO_IMAGE = "denoland/deno:alpine-2.7.14";
 
 /** Add-on source directory, relative to the repository root. */
 const ADDON_DIR = "typehass";
 
-/** Architectures the Add-on is released for (config.yaml `arch`). */
-const PLATFORMS = ["linux/amd64", "linux/arm64"] as Platform[];
+/** Home Assistant architecture names and the platforms their images are built for. */
+const ARCH_PLATFORMS: Record<string, Platform> = {
+  amd64: "linux/amd64" as Platform,
+  aarch64: "linux/arm64" as Platform,
+};
 
 @object()
 export class Typehass {
   /**
    * Type-check, lint and test the Add-on source, then build the Add-on image
-   * for linux/amd64 and linux/arm64. Nothing is pushed.
+   * for each architecture in its config.yaml `arch:`. Nothing is pushed.
    *
    * @param source Repository root. Defaults to the repository this module lives in.
    * @param version Value passed as the BUILD_VERSION build argument.
@@ -35,19 +39,21 @@ export class Typehass {
     @argument({
       defaultPath: "/",
       ignore: ["**/.deno", "**/node_modules", ".dagger/sdk"],
-    })
-    source: Directory,
+    }) source: Directory,
     version = "dev",
   ): Promise<string> {
     const addon = source.directory(ADDON_DIR);
+    const platforms = platformsOf(
+      await addon.file("config.yaml").contents(),
+    );
 
     await Promise.all([
       this.verify(addon),
-      ...PLATFORMS.map((platform) => this.build(addon, platform, version)),
+      ...platforms.map((platform) => this.build(addon, platform, version)),
     ]);
 
     return `check passed: deno check, deno lint, deno test; built ${
-      PLATFORMS.join(", ")
+      platforms.join(", ")
     } (BUILD_VERSION=${version})`;
   }
 
@@ -84,4 +90,22 @@ export class Typehass {
       })
       .sync();
   }
+}
+
+/**
+ * The platforms to build: one per architecture in the Add-on's config.yaml
+ * `arch:`, the same list the release builds images for.
+ */
+function platformsOf(configText: string): Platform[] {
+  const { arch } = (parse(configText) ?? {}) as { arch?: unknown };
+  if (!Array.isArray(arch) || arch.length === 0) {
+    throw new Error("config.yaml must list the Add-on's `arch:` values");
+  }
+  return arch.map((a) => {
+    const platform = ARCH_PLATFORMS[String(a)];
+    if (!platform) {
+      throw new Error(`unknown architecture "${a}" in config.yaml`);
+    }
+    return platform;
+  });
 }

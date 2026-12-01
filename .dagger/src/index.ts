@@ -42,6 +42,9 @@ export class Typehass {
     }) source: Directory,
     version = "dev",
   ): Promise<string> {
+    // Drop files the repository ignores (e.g. locally generated SDK files),
+    // so a local run sees the same files as a CI checkout.
+    source = source.filter({ gitignore: true });
     const addon = source.directory(ADDON_DIR);
     const platforms = platformsOf(
       await addon.file("config.yaml").contents(),

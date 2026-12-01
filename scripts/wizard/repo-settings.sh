@@ -199,12 +199,12 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 
-# Repository settings for the release flow (issue #11, spec #7, ADR 0001).
+# Repository settings for the release flow (issues #11 and #12, spec #7, ADR 0001).
 #
 #   scripts/wizard/repo-settings.sh           guided run; asks before every change
 #   scripts/wizard/repo-settings.sh --check   read-only: report each setting, change nothing
 #
-# Needs gh (authenticated as a repo admin) and jq. Every stage reads the live
+# Needs gh (authenticated as a repo admin), jq and curl. Every stage reads the live
 # settings first and skips itself when they already match, so re-running is safe.
 
 REPO="${REPO:-JaykeOps/TypeHass}"
@@ -407,9 +407,69 @@ ensure_renovate() {
   esac
 }
 
+# The Release images, one GHCR package per architecture in typehass/config.yaml
+# (image: ghcr.io/jaykeops/typehass-{arch}).
+IMAGE_OWNER="${REPO%%/*}"
+IMAGE_NS=$(tr '[:upper:]' '[:lower:]' <<<"$IMAGE_OWNER")   # GHCR names are lowercase
+IMAGES=(typehass-amd64 typehass-aarch64)
+
+# image_state PACKAGE prints public, private, missing or unknown. "public" is
+# proved the way Home Assistant pulls: anonymously. The release job's first
+# push creates each package, and GHCR makes new packages private.
+image_state() {
+  local pkg="$1" ref token visibility
+  ref="$IMAGE_NS/$pkg"
+  token=$(curl -fsS "https://ghcr.io/token?scope=repository:$ref:pull" 2>/dev/null | jq -r '.token // empty') || token=""
+  if [[ -n "$token" ]] && curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+      "https://ghcr.io/v2/$ref/tags/list" 2>/dev/null; then
+    echo public; return
+  fi
+  # Reading a package needs gh's token to have read:packages; without it,
+  # the answer is unknown.
+  if visibility=$(gh api "users/$IMAGE_OWNER/packages/container/$pkg" --jq .visibility 2>&1); then
+    echo "${visibility:-unknown}"; return
+  fi
+  if [[ "$visibility" == *"HTTP 404"* ]]; then echo missing; else echo unknown; fi
+}
+
+ensure_image_public() {
+  local pkg="$1" state settings
+  settings="https://github.com/users/$IMAGE_OWNER/packages/container/$pkg/settings"
+  state=$(image_state "$pkg")
+  case "$state" in
+    public)
+      printf '  %s✓ public%s ghcr.io/%s/%s\n' "$GREEN" "$RESET" "$IMAGE_NS" "$pkg"; return 0 ;;
+    missing)
+      SKIPPED+=("make $pkg public: it doesn't exist until the first Release; re-run the wizard after it")
+      note "  $pkg doesn't exist yet: the first Release creates it."
+      return 0 ;;
+  esac
+  if (( CHECK_ONLY )); then
+    if [[ "$state" == private ]]; then
+      FAILED+=("GHCR package $pkg is private; Home Assistant can't pull it")
+    else
+      SKIPPED+=("GHCR package $pkg: can't tell its visibility; check $settings")
+    fi
+    return 0
+  fi
+  say "$pkg isn't publicly pullable ($state). Only a human can change that:"
+  open_url "$settings"
+  step "Scroll to Danger Zone and click Change visibility."
+  step "Pick Public, type $pkg to confirm, and click I understand…"
+  note "  Leave 'Manage Actions access' as it is: the package is linked to ${REPO#*/},"
+  note "  so the release job can keep pushing to it."
+  pause "Press Enter once $pkg is public"
+  if [[ "$(image_state "$pkg")" == public ]]; then
+    printf '  %s✓ verified%s ghcr.io/%s/%s pulls anonymously\n' "$GREEN" "$RESET" "$IMAGE_NS" "$pkg"
+  else
+    die "$pkg still can't be pulled anonymously; check $settings and re-run the wizard"
+  fi
+}
+
 preflight() {
   command -v gh >/dev/null 2>&1 || die "gh isn't installed: https://cli.github.com"
   command -v jq >/dev/null 2>&1 || die "jq isn't installed"
+  command -v curl >/dev/null 2>&1 || die "curl isn't installed"
   gh auth status >/dev/null 2>&1 || die "gh isn't logged in: run gh auth login"
   [[ "$(gh api "repos/$REPO" --jq .permissions.admin)" == true ]] \
     || die "you need admin rights on $REPO to change its rulesets"
@@ -424,6 +484,8 @@ run_check() {
   printf '\n%s2. v* tag ruleset%s\n' "$BOLD" "$RESET";        ensure_ruleset "$TAG_RULESET" "$(tag_spec)"
   printf '\n%s3. master required checks%s\n' "$BOLD" "$RESET"; ensure_master_check
   printf '\n%s4. Renovate app%s\n' "$BOLD" "$RESET";          ensure_renovate
+  printf '\n%s5. public images (after the first Release)%s\n' "$BOLD" "$RESET"
+  local pkg; for pkg in "${IMAGES[@]}"; do ensure_image_public "$pkg"; done
   printf '\n'
   local s f
   for s in "${SKIPPED[@]}"; do warn "$s"; done
@@ -439,7 +501,7 @@ run_wizard() {
 if [[ "${1:-}" == "--check" ]]; then run_check; return; fi
 [[ -z "${1:-}" ]] || die "usage: $0 [--check]"
 
-TOTAL_STAGES=5
+TOTAL_STAGES=6
 
 banner "TypeHass release-flow repository settings"
 
@@ -468,6 +530,13 @@ pause
 
 stage "Renovate app"
 ensure_renovate
+pause
+
+stage "Public images (after the first Release)"
+say "The first Release creates the GHCR packages, and GHCR makes them private."
+say "Home Assistant pulls anonymously, so each one must be made public once."
+say "Before the first Release there is nothing to do yet; re-run the wizard after it."
+for pkg in "${IMAGES[@]}"; do ensure_image_public "$pkg"; done
 pause
 
 finish

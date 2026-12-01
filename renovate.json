@@ -1,0 +1,61 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "customManagers": [
+    {
+      "description": "JaykeOps/daggerverse module references, e.g. github.com/JaykeOps/daggerverse/commitlint@v0.2.2",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/(^|/)\\.github/actions/.+\\.ya?ml$/",
+        "/(^|/)dagger\\.json$/"
+      ],
+      "matchStrings": [
+        "github\\.com/JaykeOps/daggerverse/(?<depName>[A-Za-z0-9_.-]+)@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "packageNameTemplate": "JaykeOps/daggerverse",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": "Dagger engine version in dagger.json; the dagger-for-github `version:` input is extracted by the github-actions manager",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)dagger\\.json$/"],
+      "matchStrings": [
+        "\"engineVersion\"\\s*:\\s*\"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "dagger",
+      "packageNameTemplate": "dagger/dagger",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "CI tooling does not change the Add-on, so it must not cut a Release",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "All daggerverse modules share the repo's vX.Y.Z tags, so bump them together",
+      "matchDatasources": ["github-tags"],
+      "matchPackageNames": ["JaykeOps/daggerverse"],
+      "groupName": "daggerverse modules"
+    },
+    {
+      "description": "Keep every Dagger engine pin (workflows and dagger.json) on the same version",
+      "matchPackageNames": ["dagger/dagger"],
+      "groupName": "Dagger engine"
+    },
+    {
+      "description": "The base image ships to users, so its bumps (version and digest) cut a Release. Tags are <alpine>-<YYYY.M.N>; the default docker versioning reads the date as a suffix and never bumps it, so keep the Alpine line and version by date",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/home-assistant/base"],
+      "versioning": "regex:^(?<compatibility>\\d+\\.\\d+)-(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "semanticCommitType": "fix"
+    }
+  ]
+}

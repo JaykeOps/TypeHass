@@ -14,8 +14,13 @@ on:
     branches:
       - master
 
-# Runs queue in merge order and are never cancelled: a half-finished
-# Release must run to the end.
+# Runs queue in merge order and a running run is never cancelled: a
+# half-finished Release must run to the end. GitHub keeps at most one
+# pending run per concurrency group, though: when a newer run is queued,
+# the pending one is cancelled. So a burst of three merges runs the first
+# and the third, and cancels the second. Nothing is lost: the plan covers
+# every commit since the last tag, so the third run releases the second
+# merge's commits too.
 concurrency:
   group: release
   cancel-in-progress: false

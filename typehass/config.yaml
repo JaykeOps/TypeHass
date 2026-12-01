@@ -1,6 +1,7 @@
 name: "TypeHass"
-version: "0.1.0"
+version: "dev"
 slug: "typehass"
+image: "ghcr.io/jaykeops/typehass-{arch}"
 description: "A zero-dependency Deno daemon for writing Home Assistant automations in TypeScript."
 
 arch:

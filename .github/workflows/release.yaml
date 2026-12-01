@@ -54,7 +54,7 @@ jobs:
         with:
           version: v0.21.12
           verb: call
-          module: github.com/JaykeOps/daggerverse/ha-addon-release@v0.3.0
+          module: github.com/JaykeOps/daggerverse/ha-addon-release@v0.3.1
           args: >
             plan --source=. --addon=typehass
             publish-images
@@ -99,7 +99,7 @@ jobs:
         with:
           version: v0.21.12
           verb: call
-          module: github.com/JaykeOps/daggerverse/ha-addon-release@v0.3.0
+          module: github.com/JaykeOps/daggerverse/ha-addon-release@v0.3.1
           args: >
             plan --source=. --addon=typehass --releases="$RELEASES"
             publish

@@ -29,7 +29,7 @@ jobs:
         with:
           version: v0.21.12
           verb: call
-          module: github.com/JaykeOps/daggerverse/commitlint@v0.2.2
+          module: github.com/JaykeOps/daggerverse/commitlint@v0.3.1
           args: >
             lint-range
             --source=.

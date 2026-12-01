@@ -2,8 +2,11 @@ name: release
 
 # Every push to master plans a Release with the pinned daggerverse `release`
 # module and carries the plan out (spec #7, ADR 0001). A plan of kind `none`
-# publishes nothing. All logic lives in the module; locally, the same commands
-# are `dagger -m github.com/JaykeOps/daggerverse/release@<tag> call plan
+# publishes nothing. A plan of kind `catch-up` (bring the Store up to date)
+# finishes a run that tagged and then failed: it adds only the missing Store
+# commit and/or GitHub Release, so any failed Release is fixed by a rerun.
+# All logic lives in the module; locally, the same commands are
+# `dagger -m github.com/JaykeOps/daggerverse/release@<tag> call plan
 # --source=. --addon=typehass json`.
 
 on:
@@ -35,6 +38,10 @@ jobs:
           # Keep the token out of .git/config, which is passed to Dagger.
           persist-credentials: false
 
+      # Without --releases the plan assumes every tag has a GitHub Release
+      # (this job can't read them). That only ever turns the publish job's
+      # plan from `release` into `catch-up`, never the reverse, so this job
+      # never skips images the publish job needs.
       - name: Plan the Release, then build and push the amd64 and aarch64 images
         uses: dagger/dagger-for-github@v8.4.1
         env:
@@ -64,18 +71,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The plan is deterministic for the commit, so this is the same plan
-      # the build job carried out.
+      # Tags that already have a GitHub Release, comma-separated (empty when
+      # there are none), so the plan can bring the GitHub Releases up to date.
+      - name: List the existing GitHub Releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName --jq '.[].tagName' | paste -sd, -)
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      # The plan is deterministic for the commit, Store and Releases, so this
+      # is the build job's plan, or `catch-up` where the build job assumed a
+      # GitHub Release exists.
       - name: Plan the Release, then tag, append to store and create the GitHub Release
         uses: dagger/dagger-for-github@v8.4.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES: ${{ steps.releases.outputs.tags }}
         with:
           version: v0.21.12
           verb: call
           module: github.com/JaykeOps/daggerverse/release@v0.3.0
           args: >
-            plan --source=. --addon=typehass
+            plan --source=. --addon=typehass --releases="$RELEASES"
             publish
             --source=.
             --repository="$GITHUB_REPOSITORY"

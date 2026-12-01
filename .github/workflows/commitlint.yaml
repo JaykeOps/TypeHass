@@ -16,7 +16,7 @@ permissions:
 jobs:
   commitlint:
     name: Lint commits against master
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository

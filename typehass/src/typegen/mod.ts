@@ -1,7 +1,8 @@
+import { GENERATED_TYPES_FILE, supervisorToken } from "../addon.ts";
 const HA_REST_URL = "http://supervisor/core/api";
 const HA_WS_URL = "ws://supervisor/core/websocket";
 
-const OUTPUT_FILE = "/config/typehass/sdk/generated/mod.ts";
+const OUTPUT_FILE = GENERATED_TYPES_FILE;
 
 const DEBOUNCE_MS = 2_000;
 const RECONNECT_MS = 5_000;
@@ -43,16 +44,6 @@ type WsMessage =
     };
   };
 
-function assertToken(): string {
-  const token = Deno.env.get("SUPERVISOR_TOKEN");
-
-  if (!token) {
-    throw new Error("Missing SUPERVISOR_TOKEN");
-  }
-
-  return token;
-}
-
 async function ensureOutputDir(): Promise<void> {
   const dir = OUTPUT_FILE.slice(0, OUTPUT_FILE.lastIndexOf("/"));
   await Deno.mkdir(dir, { recursive: true });
@@ -87,8 +78,25 @@ ${values.map((value) => `  ${JSON.stringify(value)},`).join("\n")}
 ] as const;`;
 }
 
+const regenerationListeners: Array<() => void> = [];
+
+/** Call `listener` whenever typegen writes types that differ from before. */
+export function onTypesRegenerated(listener: () => void): void {
+  regenerationListeners.push(listener);
+}
+
+function notifyTypesRegenerated(): void {
+  for (const listener of regenerationListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error("❌ Types regeneration listener failed:", error);
+    }
+  }
+}
+
 async function generateTypes(reason = "manual"): Promise<void> {
-  const token = assertToken();
+  const token = supervisorToken();
 
   console.log(`🦕 Generating HA types. Reason: ${reason}`);
 
@@ -136,9 +144,13 @@ export type HassEntities = Partial<{
 `;
 
     await ensureOutputDir();
+    const previousContent = await Deno.readTextFile(OUTPUT_FILE).catch(
+      () => undefined,
+    );
     await Deno.writeTextFile(OUTPUT_FILE, fileContent);
 
     console.log(`✅ Generated ${OUTPUT_FILE}`);
+    if (fileContent !== previousContent) notifyTypesRegenerated();
     console.log(`✅ Entity count: ${entityIds.length}`);
     console.log(`✅ Service/action count: ${serviceIds.length}`);
   } catch (error) {
@@ -195,7 +207,7 @@ function isRemovedEntityStateEvent(data: Record<string, unknown>): boolean {
 }
 
 function startEntityWatcher(): void {
-  const token = assertToken();
+  const token = supervisorToken();
   const ws = new WebSocket(HA_WS_URL);
 
   let nextId = 1;

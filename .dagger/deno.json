@@ -1,6 +1,6 @@
 {
   "imports": {
-    "typescript": "npm:typescript@5.9.3",
+    "typescript": "npm:typescript@7.0.2",
     "@dagger.io/dagger": "./sdk/index.ts",
     "@dagger.io/dagger/telemetry": "./sdk/telemetry.ts",
     "yaml": "npm:yaml@2.8.1"

@@ -65,6 +65,9 @@ export class Typehass {
     await dag
       .container()
       .from(DENO_IMAGE)
+      // The Automation deploy tests use real git, real SSH signatures
+      // (ssh-keygen) and spawn `deno check`.
+      .withExec(["apk", "add", "--no-cache", "git", "openssh-keygen"])
       .withEnvVariable("DENO_DIR", "/deno-dir")
       .withDirectory("/app", addon)
       .withWorkdir("/app")
@@ -74,6 +77,9 @@ export class Typehass {
         "deno",
         "test",
         "--import-map=import_map.json",
+        "--allow-run=git,ssh-keygen,deno",
+        "--allow-read",
+        "--allow-write",
         "--permit-no-files",
         "src",
       ])

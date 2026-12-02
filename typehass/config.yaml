@@ -19,5 +19,13 @@ map:
     read_only: false
     path: /config
 
-schema: {}
-options: {}
+options:
+  repository_branch: main
+  allowed_signers: []
+  poll_interval_seconds: 60
+schema:
+  repository_url: "str?"
+  repository_branch: str
+  allowed_signers:
+    - str
+  poll_interval_seconds: "int(10,)"

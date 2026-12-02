@@ -14,6 +14,17 @@ WORKDIR /app
 ARG DENO_VERSION=2.7.4-r2
 RUN apk add --no-cache "deno=${DENO_VERSION}"
 
+# Automation deploys fetch the Automation repository over SSH and verify its
+# commits' SSH signatures, so the image needs git, ssh and ssh-keygen. Pinned
+# the same way as Deno.
+# renovate: datasource=repology depName=alpine_3_24/git versioning=loose
+ARG GIT_VERSION=2.54.1-r0
+# renovate: datasource=repology depName=alpine_3_24/openssh-client-default versioning=loose
+ARG OPENSSH_CLIENT_VERSION=10.3_p1-r2
+RUN apk add --no-cache \
+      "git=${GIT_VERSION}" \
+      "openssh-client-default=${OPENSSH_CLIENT_VERSION}"
+
 COPY import_map.json /app/import_map.json
 COPY src /app/src
 COPY run.sh /run.sh

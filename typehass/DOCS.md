@@ -1,0 +1,383 @@
+# TypeHass
+
+TypeHass runs your Home Assistant automations, written in TypeScript, in a Deno
+daemon. You write the **Automation project** on your own machine and push it to
+a private git repository, the **Automation repository**. The Add-on polls that
+repository, checks that every new commit is signed by one of your SSH keys,
+type-checks it, and only then deploys it to `/config/typehass` and restarts. In
+the other direction, the Add-on commits the **SDK** and the entity and service
+types generated from your instance into the repository, so `git pull` gives your
+editor full types.
+
+The Automation repository is required. Until you configure one, the Add-on runs
+no automations. Files you edit on Home Assistant are overwritten by the next
+deploy.
+
+- [Set up the Automation repository](#set-up-the-automation-repository)
+- [Migrating from TypeHass 0.1](#migrating-from-typehass-01)
+- [Writing automations](#writing-automations)
+- [Deploying](#deploying)
+- [The deploy sensor](#the-deploy-sensor)
+- [Options](#options)
+- [Remaining risks](#remaining-risks)
+
+## Set up the Automation repository
+
+The steps use GitHub. GitLab, Gitea and Bitbucket work the same way: they all
+have per-repository deploy keys and branch protection.
+
+### 1. Start the Add-on and copy its public key
+
+Install and start the Add-on. On its first start it generates an SSH key pair in
+its private data directory. Because no repository is configured yet, it runs no
+automations, sets the deploy sensor to `not_configured` and raises a
+notification titled **TypeHass automation deploy** that shows the public key
+(`ssh-ed25519 AAAA... typehass`). The key is also in the Add-on's log.
+
+The private key never leaves the Add-on. It is used for two things only:
+fetching and pushing to the repository, and signing the Add-on's own commits. It
+can never approve a deploy, even if you list it as an allowed signer.
+
+### 2. Create an empty, private repository
+
+Create a new repository, for example `typehass-automations`, and make it
+**private**. The generated types in `sdk/generated/` list every entity in your
+house: every lock, alarm panel, camera and presence sensor. In a public
+repository that is an inventory for anyone to read.
+
+Leave it **empty**: don't add a README, a licence or a `.gitignore`. When the
+repository has no branches at all and the Add-on has never deployed anything, it
+creates the configured branch with a first commit of what is in
+`/config/typehass` (the seed), and treats that commit as already deployed. It
+seeds only once: if the repository has other branches but not the configured
+one, or the branch disappears after a deploy, the deploy sensor shows
+`fetch_failed` with the missing branch in its detail, and nothing is seeded. If
+GitHub creates a first commit for you, that commit is signed by GitHub, not by
+you, and the Add-on refuses to deploy it (`unsigned_commit`).
+
+### 3. Add the Add-on's key as a deploy key with write access
+
+In the repository go to **Settings → Deploy keys → Add deploy key**, paste the
+public key from step 1, and tick **Allow write access**. A deploy key works for
+this one repository only, so the credential stored on Home Assistant can't reach
+your other repositories.
+
+Write access is required: the Add-on pushes the seed commit and later the SDK
+and generated types. With a read-only key the seed push is refused, and the
+deploy sensor shows `fetch_failed` with the `git push` error in its detail.
+
+### 4. Set up SSH commit signing on your machine
+
+Only commits signed by a key you list in the Add-on's options are deployed. Use
+an SSH key whose private half lives only on your machine (or on a hardware key),
+never on Home Assistant. You need Git 2.34 or newer.
+
+Create a key if you don't want to reuse one:
+
+```sh
+ssh-keygen -t ed25519 -C "typehass signing" -f ~/.ssh/typehass_signing
+```
+
+Tell Git to sign every commit in the repository with it. You configure this in
+the clone in step 7, or globally with `--global`:
+
+```sh
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/typehass_signing.pub
+git config commit.gpgsign true
+```
+
+To let `git log --show-signature` check signatures locally too, list the same
+key in an allowed-signers file (optional; the Add-on does its own checking):
+
+```sh
+echo "you@example.com $(cat ~/.ssh/typehass_signing.pub)" >> ~/.ssh/allowed_signers
+git config gpg.ssh.allowedSignersFile ~/.ssh/allowed_signers
+```
+
+### 5. Configure the Add-on
+
+On the Add-on's **Configuration** tab, set:
+
+- `repository_url`: the repository's SSH URL, for example
+  `git@github.com:you/typehass-automations.git`. HTTPS URLs are not supported.
+- `repository_branch`: the branch to deploy from, `main` by default.
+- `allowed_signers`: one entry per key that may approve a deploy. Paste the
+  whole public key line, for example the contents of
+  `~/.ssh/typehass_signing.pub`. The Add-on deploys nothing until at least one
+  is listed.
+
+Save and restart the Add-on. On the first connection it trusts and remembers the
+git host's SSH host key.
+
+### 6. Let the Add-on seed the repository
+
+As soon as it starts, the Add-on commits the current contents of
+`/config/typehass` to the empty branch as
+`chore(typehass): seed the Automation repository from Home Assistant`, signed
+with its own key and authored by `TypeHass <typehass@users.noreply.invalid>`.
+The seed holds `sdk/`, `deno.json`, `tsconfig.json` and, if you already had one,
+your Automation project. The deploy sensor shows `ok` with the seed commit as
+`deployed_commit`. Nothing is restarted, because the seed is what is already
+running.
+
+Only the files that Git would commit are seeded: anything that a `.gitignore` in
+`/config/typehass` excludes is left out of the seed, and the next deploy deletes
+it from `/config/typehass` (see
+[Migrating from TypeHass 0.1](#migrating-from-typehass-01)).
+
+On a fresh install there is no `main.ts` yet, so the sensor goes to
+`load_failed` once the Add-on has started. That clears with your first deploy.
+
+### 7. Clone and protect the branch
+
+```sh
+git clone git@github.com:you/typehass-automations.git
+cd typehass-automations
+```
+
+Run the `git config` commands from step 4 here if you didn't use `--global`.
+
+Then protect the branch. In **Settings → Rules → Rulesets → New branch
+ruleset**, target the branch from `repository_branch` (or the default branch),
+set enforcement to **Active**, and enable:
+
+- **Restrict deletions**
+- **Block force pushes**
+
+This keeps the history intact if the Add-on's credential leaks, because the key
+that can push can't rewrite or delete what is already there. Don't add anyone,
+including deploy keys, to the bypass list.
+
+Don't enable **Require a pull request before merging**: the Add-on pushes its
+SDK commits straight to the branch.
+
+Don't enable **Require signed commits** either. GitHub accepts a commit under
+that rule only if it shows as _Verified_, and it verifies a signature only when
+the signing key is registered as a signing key on a GitHub account. For the
+Add-on's commits that would mean adding the Add-on's public key as a signing key
+on your own account (**Settings → SSH and GPG keys → New SSH key**, key type
+**Signing Key**), and GitHub also requires the commit's committer email to be a
+verified address on that account. The Add-on commits as
+`typehass@users.noreply.invalid`, so GitHub still won't verify them, and the
+rule would reject the seed and every SDK commit. You don't need the rule: the
+Add-on checks every signature itself, against your `allowed_signers`, and
+GitHub's verification never decides what is deployed.
+
+### 8. Make your first deploy
+
+Write `main.ts` (see [Writing automations](#writing-automations)), commit it
+signed, and push:
+
+```sh
+git add main.ts
+git commit -m "Add my first automation"
+git push
+```
+
+Within `poll_interval_seconds` the Add-on deploys it, restarts, and the sensor
+shows `ok` with your commit as `deployed_commit`.
+
+## Migrating from TypeHass 0.1
+
+Earlier versions ran whatever was in `/config/typehass`, which you edited on
+Home Assistant. From this Release, the Automation repository is the only source
+of truth. This is a breaking change.
+
+1. **Before you update, check `/config/typehass` for secrets** such as tokens or
+   passwords in `.env` or config files. Everything that isn't excluded by a
+   `.gitignore` is committed to the repository by the seed. Everything that is
+   excluded is not seeded, and the next deploy deletes it from
+   `/config/typehass` and lists it in a **TypeHass discarded edits made on Home
+   Assistant** notification. So either move secrets out of `/config/typehass`
+   (keep them in Home Assistant and read them through it at runtime), or commit
+   them deliberately, knowing they then live in the private repository and its
+   clones.
+2. **Create an empty, private repository** (step 2 above). It must be empty so
+   the Add-on seeds it with what you have today. If it already has commits,
+   nothing is seeded and the first deploy needs the branch tip signed by one of
+   your allowed keys. That deploy replaces `/config/typehass` with the commit
+   and lists every file it overwrites or deletes there in the discarded-edits
+   notification.
+3. **Update the Add-on.** It now runs no automations until the repository is
+   configured, and shows its public key in a notification.
+4. **Add the deploy key with write access, set up signing, and configure the
+   Add-on** (steps 3 to 5), then restart it.
+5. The Add-on seeds the repository with your current `/config/typehass` and
+   records the seed as deployed, so your automations keep running without you
+   signing anything.
+6. **Clone the repository and protect the branch** (step 7). From now on, change
+   the Automation project in the repository and push signed commits. Changes
+   made on Home Assistant (Samba, SSH, the File Editor) are overwritten by the
+   next deploy and listed in the discarded-edits notification.
+
+## Writing automations
+
+The Automation project is the root of the repository:
+
+- `main.ts` is the entrypoint. It must default-export a function, which the
+  Add-on calls with a context holding the Home Assistant connection (`ha`) and a
+  logger (`logger`).
+- `deno.json` holds your import map and dependencies. On deploy the Add-on adds
+  the `typehass`, `typehass/`, `typehass/generated` and `typehass/generated/`
+  imports, even if you removed them.
+- `sdk/` and `tsconfig.json` belong to the Add-on. It ignores whatever a commit
+  has there and writes its own SDK, generated types and `tsconfig.json`. It
+  commits changes to them as
+  `chore(typehass): publish the SDK and generated
+  types` after it starts and
+  whenever your entities or services change, so run `git pull --rebase` before
+  you push. These commits touch nothing else.
+
+```ts
+import type { TypeHassContext } from "typehass";
+
+export default function ({ logger }: TypeHassContext) {
+  logger.info("TypeHass automations loaded");
+}
+```
+
+Files you delete from the repository are deleted from `/config/typehass` on the
+next deploy.
+
+### Dependencies
+
+Declare dependencies in `deno.json`, for example
+`"imports": { "@std/datetime": "jsr:@std/datetime@0.225.4" }`. When the Add-on
+type-checks a commit, Deno downloads the dependencies it reaches into the
+Add-on's cache. At runtime the automations resolve imports through the deployed
+`deno.json` and only from that cache, never from a registry. So:
+
+- Pin exact versions. No lockfile is used, and the versions are resolved when
+  the commit is deployed.
+- Only imports Deno can see while type-checking are cached: static `import`
+  statements and `import()` with a string literal. A dependency reached only
+  through an `import()` whose specifier is built at runtime is not cached, and
+  importing it fails at runtime.
+- Automations run with the Add-on's Deno permissions: network access only to
+  Home Assistant through the Supervisor, and file access to `/config/typehass`
+  and the Add-on's own directories. A dependency that needs other access fails
+  when it tries. These limits catch accidents, not malice: see
+  [Remaining risks](#remaining-risks).
+
+## Deploying
+
+Pushing is enough: the Add-on fetches the branch every `poll_interval_seconds`.
+For every new tip it:
+
+1. refuses it with `history_rewritten` if the last deployed commit is no longer
+   in the branch's history;
+2. refuses it with `unsigned_commit` unless every commit since the last deploy,
+   merge commits included, is signed by one of `allowed_signers` (the Add-on's
+   own SDK commits are the only exception);
+3. checks it out in a staging directory with the Add-on's SDK and generated
+   types, and refuses it with `check_failed` if `deno check main.ts` fails;
+4. makes `/config/typehass` match the commit exactly, and restarts.
+
+A refused commit never touches `/config/typehass`: the previous deploy keeps
+running. Polls don't check a refused tip again or raise its notification again
+until the branch moves; to retry the same tip, for example after changing
+`allowed_signers` or a dependency outage, fire `typehass_deploy`.
+
+Merges made in GitHub's web UI (including **Rebase and merge** and **Squash and
+merge**) are signed by GitHub or not at all, so they are refused. Merge or
+rebase locally and push signed commits.
+
+### Deploy now
+
+To deploy without waiting for the next poll, fire the `typehass_deploy` event.
+From **Developer Tools → Events**, enter `typehass_deploy` as the event type and
+fire it. From an automation or script:
+
+```yaml
+actions:
+  - event: typehass_deploy
+```
+
+### Accepting a history rewrite
+
+If you rewrite the branch yourself, for example by resetting it to an older
+commit or after removing a bad commit with a force-push, deploys stop with
+`history_rewritten`. To accept the rewrite, fire `typehass_deploy` with this
+event data:
+
+```json
+{ "accept_history_rewrite": true }
+```
+
+The rewritten tip is then verified like a first deploy: apart from the Add-on's
+own commits on top of it, it must be signed by one of your allowed keys.
+
+## The deploy sensor
+
+`sensor.typehass_automation_deploy` shows how the last deploy went. Its
+attributes are `deployed_commit` (the commit running now), `candidate_commit`
+(the commit that was tried, when it differs) and `detail`.
+
+| State               | Meaning                                                                                                                                                                                 | What to do                                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `ok`                | `deployed_commit` is deployed and loaded.                                                                                                                                               | Nothing.                                                                                                                   |
+| `not_configured`    | No `repository_url`, or no `allowed_signers`. No automations run.                                                                                                                       | Follow the setup steps above.                                                                                              |
+| `fetch_failed`      | The Add-on couldn't fetch the repository, or couldn't push the seed: network, wrong URL, missing or read-only deploy key, a deleted repository, or the configured branch doesn't exist. | Read `detail`. The previous deploy keeps running; the state clears on the next good fetch.                                 |
+| `unsigned_commit`   | A commit since the last deploy isn't signed by an allowed key. `detail` names the commit and the key that signed it, if any.                                                            | Re-sign your commits, or add the key to `allowed_signers`. If you didn't push it, see [Remaining risks](#remaining-risks). |
+| `history_rewritten` | The last deployed commit is no longer in the branch's history (force-push, or reset to an older commit).                                                                                | If you did it, [accept the rewrite](#accepting-a-history-rewrite).                                                         |
+| `check_failed`      | `deno check main.ts` failed for `candidate_commit`. The notification has the errors.                                                                                                    | Fix the errors and push.                                                                                                   |
+| `load_failed`       | `deployed_commit` was deployed but threw while loading, so no automations are running. The Add-on keeps polling.                                                                        | Fix it and push. There is no automatic rollback.                                                                           |
+
+Every state except `ok` raises a persistent notification with the id
+`typehass_automation_deploy`, and the next `ok` dismisses it. A separate
+notification, `typehass_discarded_edits`, lists files that were changed on Home
+Assistant and overwritten by a deploy (on the first deploy into a repository
+that wasn't seeded, every file the deploy overwrote or deleted); dismiss it
+yourself.
+
+The sensor isn't stored by Home Assistant, so it is unknown after a Home
+Assistant restart until the Add-on sets it again: on its next start or the next
+change of state.
+
+## Options
+
+| Option                  | Default | Description                                        |
+| ----------------------- | ------- | -------------------------------------------------- |
+| `repository_url`        |         | SSH URL of the Automation repository.              |
+| `repository_branch`     | `main`  | The branch to deploy from and publish the SDK to.  |
+| `allowed_signers`       | `[]`    | SSH public keys whose signatures approve a deploy. |
+| `poll_interval_seconds` | `60`    | How often to fetch the repository. At least 10.    |
+
+## Remaining risks
+
+Signatures mean a stolen git-host account, a stolen deploy key or a leaked Home
+Assistant backup can't get code running in your house. Some risks remain:
+
+- **Home Assistant backups contain the deploy key.** The Add-on's private data,
+  including its SSH key, is part of every Home Assistant backup. Someone with a
+  backup can push to the repository. They can't deploy, but:
+  - They can **stall deploys** by pushing commits the Add-on refuses: the sensor
+    shows `unsigned_commit` for a commit you didn't make. Every commit since the
+    last deploy must be signed, so to recover you remove their commits:
+    temporarily turn off **Block force pushes**, reset the branch to the
+    `deployed_commit` and force-push, and turn the rule back on. (If you reset
+    to an older commit than that, also
+    [accept the rewrite](#accepting-a-history-rewrite).) Then replace the
+    Add-on's key: uninstall and reinstall the Add-on, which generates a new key,
+    and swap the deploy key for the new public key.
+  - They can **poison `sdk/`** with commits signed by the Add-on's key. The
+    Add-on never runs the repository's `sdk/`, but your machine does if you run
+    or test your automations locally. Look at commits authored by `TypeHass`
+    before you run code from the repository on your machine. Branch protection
+    that forbids force pushes and deletion stops them from destroying your
+    history.
+- **A signed commit is fully trusted code.** Automations run in the Add-on's own
+  process, with all of its permissions and its Supervisor token. Those
+  permissions include running `deno` (`--allow-run=deno`), which effectively
+  grants everything: a commit can start an unrestricted `deno` subprocess, and
+  it can read the Add-on's private data in `/data`, including the SSH key.
+  Signing a commit, or a dependency it pins, is trusting it with your house.
+- **The repository must stay private.** The generated types list every entity in
+  your house.
+- **A deploy that passes `deno check` can still fail when it loads**, and it is
+  live: no automations run until you push a fix.
+- **Anyone who can fire events in Home Assistant can trigger a deploy**, or
+  accept a history rewrite. Neither lets them deploy anything you didn't sign.
+- **The git host's SSH host key is trusted on first use.** It is remembered from
+  the first connection; a later mismatch makes fetches fail with `fetch_failed`.

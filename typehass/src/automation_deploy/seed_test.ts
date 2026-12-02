@@ -1,0 +1,259 @@
+import { deepStrictEqual, equal, match } from "node:assert/strict";
+import { createAutomationDeploy } from "./mod.ts";
+import {
+  createDeployFixture,
+  type DeployFixture,
+  type Files,
+  GENERATED_TYPES,
+  readTree,
+  SDK_SOURCE_DIR,
+  VALID_ENTRYPOINT,
+} from "./testing.ts";
+
+/**
+ * An existing user's Automation project on Home Assistant, as the Add-on's
+ * SDK sync leaves it: their own files plus sdk/, deno.json and tsconfig.json.
+ */
+async function writeExistingProject(fx: DeployFixture): Promise<Files> {
+  const files: Files = {
+    "main.ts": VALID_ENTRYPOINT,
+    "lib/kitchen.ts": "export const kitchen = 1;\n",
+    "deno.json": `${
+      JSON.stringify(
+        {
+          imports: {
+            "typehass": "./sdk/mod.ts",
+            "typehass/": "./sdk/",
+            "typehass/generated": "./sdk/generated/mod.ts",
+            "typehass/generated/": "./sdk/generated/",
+          },
+        },
+        null,
+        2,
+      )
+    }\n`,
+    "tsconfig.json": '{ "compilerOptions": {} }\n',
+    ...prefixed("sdk/", await readTree(SDK_SOURCE_DIR)),
+    "sdk/generated/mod.ts": GENERATED_TYPES,
+  };
+  for (const [path, content] of Object.entries(files)) {
+    const target = `${fx.projectDir}/${path}`;
+    await Deno.mkdir(target.slice(0, target.lastIndexOf("/")), {
+      recursive: true,
+    });
+    await Deno.writeTextFile(target, content);
+  }
+  return files;
+}
+
+function prefixed(prefix: string, files: Files): Files {
+  return Object.fromEntries(
+    Object.entries(files).map((
+      [path, content],
+    ) => [`${prefix}${path}`, content]),
+  );
+}
+
+/** The paths of every file in commit `sha` on the remote, sorted. */
+async function remotePaths(fx: DeployFixture, sha: string): Promise<string[]> {
+  const listing = await fx.repository.remoteGit(
+    "ls-tree",
+    "-r",
+    "--name-only",
+    "-z",
+    sha,
+  );
+  return listing.split("\0").filter(Boolean).sort();
+}
+
+Deno.test("an empty repository receives one Add-on-signed seed commit holding the Automation project", async () => {
+  await using fx = await createDeployFixture();
+  const project = await writeExistingProject(fx);
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  const log = await fx.repository.remoteLog();
+  equal(log.length, 1);
+  const [seed] = log;
+  equal(await fx.repository.isSignedBy(seed, fx.addon), true);
+  deepStrictEqual(
+    await remotePaths(fx, seed),
+    Object.keys(project).sort(),
+  );
+  for (const [path, content] of Object.entries(project)) {
+    equal(await fx.repository.remoteFile(path, seed), content.trimEnd());
+  }
+});
+
+Deno.test("the seed is recorded as deployed: the project stays as it is and nothing restarts", async () => {
+  await using fx = await createDeployFixture();
+  const project = await writeExistingProject(fx);
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+
+  await deploy.deployNow();
+  const [seed] = await fx.repository.remoteLog();
+
+  equal(fx.ha.restarts, 0);
+  deepStrictEqual(await readTree(fx.projectDir), project);
+  deepStrictEqual(fx.ha.lastState, {
+    state: "ok",
+    deployedCommit: seed,
+    detail: `Seeded the Automation repository with ${seed}`,
+  });
+  deepStrictEqual(fx.ha.discardedEditsNotifications, []);
+
+  await deploy.deployNow();
+
+  equal(fx.ha.restarts, 0);
+  deepStrictEqual(await fx.repository.remoteLog(), [seed]);
+});
+
+Deno.test("after a restart, the seed is still the deployed commit and nothing is seeded or deployed again", async () => {
+  await using fx = await createDeployFixture();
+  const project = await writeExistingProject(fx);
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+  const [seed] = await fx.repository.remoteLog();
+
+  const restarted = createAutomationDeploy(fx.config, fx.ha);
+  await restarted.reportLoadResult({ ok: true });
+  await restarted.deployNow();
+
+  equal(fx.ha.restarts, 0);
+  deepStrictEqual(await fx.repository.remoteLog(), [seed]);
+  deepStrictEqual(await readTree(fx.projectDir), project);
+  deepStrictEqual(fx.ha.lastState, {
+    state: "ok",
+    deployedCommit: seed,
+    detail: `Loaded ${seed}`,
+  });
+});
+
+Deno.test("a user-signed commit on top of the seed deploys, with no edits reported as discarded", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+  await deploy.deployNow();
+  await fx.repository.pull();
+
+  const tip = await fx.repository.commitAndPush(
+    { "lib/porch.ts": "export const porch = 1;\n" },
+    { signWith: fx.user },
+  );
+  await deploy.deployNow();
+
+  equal(fx.ha.restarts, 1);
+  deepStrictEqual(fx.ha.lastState, {
+    state: "ok",
+    deployedCommit: tip,
+    detail: `Deployed ${tip}`,
+  });
+  const deployed = await readTree(fx.projectDir);
+  equal(deployed["lib/porch.ts"], "export const porch = 1;\n");
+  equal(deployed["lib/kitchen.ts"], "export const kitchen = 1;\n");
+  deepStrictEqual(fx.ha.discardedEditsNotifications, []);
+});
+
+Deno.test("an unsigned commit on top of the seed is refused", async () => {
+  await using fx = await createDeployFixture();
+  const project = await writeExistingProject(fx);
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+  await deploy.deployNow();
+  await fx.repository.pull();
+
+  const tip = await fx.repository.commitAndPush({ "main.ts": "export {};\n" });
+  await deploy.deployNow();
+
+  equal(fx.ha.lastState?.state, "unsigned_commit");
+  equal(fx.ha.lastState?.candidateCommit, tip);
+  equal(fx.ha.restarts, 0);
+  deepStrictEqual(await readTree(fx.projectDir), project);
+});
+
+Deno.test("a repository whose branch exists is never seeded", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  const tip = await fx.repository.commitAndPush({ "main.ts": "export {};\n" });
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  deepStrictEqual(await fx.repository.remoteLog(), [tip]);
+  equal(fx.ha.lastState?.state, "unsigned_commit");
+});
+
+Deno.test("a repository with other branches but not the configured one is fetch_failed naming the branch, not seeded", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  const other = await fx.repository.commit({ "main.ts": "export {};\n" });
+  await fx.repository.git("push", "-q", "origin", "HEAD:other");
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  equal(fx.ha.lastState?.state, "fetch_failed");
+  match(fx.ha.lastState?.detail ?? "", /\bmain\b/);
+  match(fx.ha.lastNotification?.message ?? "", /\bmain\b/);
+  equal(await fx.repository.remoteGit("branch", "--list", "main"), "");
+  equal(await fx.repository.remoteGit("rev-parse", "other"), other);
+  equal(fx.ha.restarts, 0);
+});
+
+Deno.test("a branch deleted after a deploy is fetch_failed naming the branch, and is never seeded again", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+  await deploy.deployNow();
+  const [seed] = await fx.repository.remoteLog();
+
+  await fx.repository.remoteGit("update-ref", "-d", "refs/heads/main");
+  await deploy.deployNow();
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  equal(fx.ha.lastState?.state, "fetch_failed");
+  equal(fx.ha.lastState?.deployedCommit, seed);
+  match(fx.ha.lastState?.detail ?? "", /\bmain\b/);
+  equal(await fx.repository.remoteGit("branch", "--list"), "");
+  equal(fx.ha.restarts, 0);
+});
+
+Deno.test("an unreachable repository is fetch_failed, not seeded", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+
+  await createAutomationDeploy(
+    { ...fx.config, repositoryUrl: `file://${fx.dir}/missing.git` },
+    fx.ha,
+  ).deployNow();
+
+  equal(fx.ha.lastState?.state, "fetch_failed");
+  equal(fx.ha.restarts, 0);
+  equal(await fx.repository.remoteGit("branch", "--list"), "");
+});
+
+Deno.test("after seeding, the Add-on publishes sdk/ on top of the seed without a redeploy", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+  await fx.start(deploy);
+  const [seed] = await fx.repository.remoteLog();
+  const newTypes = GENERATED_TYPES.replace(
+    '["light.kitchen"]',
+    '["light.kitchen", "light.porch"]',
+  );
+
+  await fx.typegen.regenerate(newTypes);
+  await deploy.deployNow();
+
+  const [published, parent] = await fx.repository.remoteLog();
+  equal(parent, seed);
+  equal(await fx.repository.isSignedBy(published, fx.addon), true);
+  equal(
+    await fx.repository.remoteFile("sdk/generated/mod.ts"),
+    newTypes.trimEnd(),
+  );
+  deepStrictEqual(
+    (await fx.repository.changedPaths(published)).filter((path) =>
+      !path.startsWith("sdk/") && path !== "tsconfig.json"
+    ),
+    [],
+  );
+  equal(fx.ha.restarts, 0);
+});

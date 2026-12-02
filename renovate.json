@@ -70,6 +70,12 @@
       "description": "Alpine packages in the Add-on image ship to users, so their bumps cut a Release (overrides the ci rule for custom.regex)",
       "matchDatasources": ["repology"],
       "semanticCommitType": "fix"
+    },
+    {
+      "description": "The Dagger TypeScript SDK introspects the module through the TS compiler API, which TypeScript 7.0 does not ship; lift once Dagger's sdk/typescript depends on TypeScript 7",
+      "matchFileNames": [".dagger/deno.json"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
     }
   ]
 }

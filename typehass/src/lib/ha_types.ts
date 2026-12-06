@@ -17,10 +17,9 @@ export type HassEntities<TEntityId extends EntityId = EntityId> = Partial<
 
 export type EntityIdOf<THassEntities> = Extract<keyof THassEntities, string>;
 
-type MatchingString<TValue extends string, Pattern extends string> =
-  TValue extends Pattern ? TValue
-    : Pattern extends TValue ? Pattern
-    : never;
+type MatchingString<TValue extends string, Pattern extends string> = TValue extends Pattern ? TValue
+  : Pattern extends TValue ? Pattern
+  : never;
 
 export type FilterHassEntitiesByPattern<
   THassEntities,
@@ -53,23 +52,19 @@ export type EntityIdInDomain<
   Domain extends string,
 > = MatchingString<TEntityId, `${Domain}.${string}`>;
 
-export type InputSelectEntityId<TEntityId extends string = string> =
-  EntityIdInDomain<TEntityId, "input_select">;
-export type SensorEntityId<TEntityId extends string = string> =
-  EntityIdInDomain<
-    TEntityId,
-    "sensor"
-  >;
-export type NotifyEntityId<TEntityId extends string = string> =
-  EntityIdInDomain<
-    TEntityId,
-    "notify"
-  >;
+export type InputSelectEntityId<TEntityId extends string = string> = EntityIdInDomain<TEntityId, "input_select">;
+export type SensorEntityId<TEntityId extends string = string> = EntityIdInDomain<
+  TEntityId,
+  "sensor"
+>;
+export type NotifyEntityId<TEntityId extends string = string> = EntityIdInDomain<
+  TEntityId,
+  "notify"
+>;
 
 export type ServiceIdInDomain<
   TServiceId extends string,
   Domain extends string,
 > = MatchingString<TServiceId, `${Domain}.${string}`>;
 
-export type NotifyServiceId<TServiceId extends string = string> =
-  ServiceIdInDomain<TServiceId, "notify">;
+export type NotifyServiceId<TServiceId extends string = string> = ServiceIdInDomain<TServiceId, "notify">;

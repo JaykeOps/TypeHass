@@ -75,11 +75,10 @@ async function writeDenoConfig(
   imports: Record<string, string>,
 ): Promise<void> {
   const existingConfig = await readExistingJsonConfig(configFile);
-  const existingImports =
-    existingConfig.imports && typeof existingConfig.imports === "object" &&
+  const existingImports = existingConfig.imports && typeof existingConfig.imports === "object" &&
       !Array.isArray(existingConfig.imports)
-      ? existingConfig.imports as Record<string, unknown>
-      : {};
+    ? existingConfig.imports as Record<string, unknown>
+    : {};
 
   const config = {
     ...existingConfig,
@@ -116,8 +115,7 @@ async function writeTsConfig(): Promise<void> {
       module: existingCompilerOptions.module ?? "ESNext",
       moduleResolution: existingCompilerOptions.moduleResolution ?? "Bundler",
       noEmit: existingCompilerOptions.noEmit ?? true,
-      allowImportingTsExtensions:
-        existingCompilerOptions.allowImportingTsExtensions ?? true,
+      allowImportingTsExtensions: existingCompilerOptions.allowImportingTsExtensions ?? true,
       baseUrl: existingCompilerOptions.baseUrl ?? ".",
       lib: existingCompilerOptions.lib ?? ["ES2023", "DOM", "DOM.Iterable"],
       paths: {

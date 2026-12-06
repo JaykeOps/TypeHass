@@ -14,9 +14,7 @@ export function filterEntitiesStartingWith<
   prefix: Prefix,
 ): FilterHassEntitiesStartingWith<HassEntities<TEntityId>, Prefix> {
   return Object.fromEntries(
-    Object.entries(entities).filter(([entityId]) =>
-      entityId.startsWith(prefix)
-    ),
+    Object.entries(entities).filter(([entityId]) => entityId.startsWith(prefix)),
   ) as FilterHassEntitiesStartingWith<HassEntities<TEntityId>, Prefix>;
 }
 
@@ -28,9 +26,7 @@ export function filterEntitiesContaining<
   substring: Substring,
 ): FilterHassEntitiesContaining<HassEntities<TEntityId>, Substring> {
   return Object.fromEntries(
-    Object.entries(entities).filter(([entityId]) =>
-      entityId.includes(substring)
-    ),
+    Object.entries(entities).filter(([entityId]) => entityId.includes(substring)),
   ) as FilterHassEntitiesContaining<HassEntities<TEntityId>, Substring>;
 }
 

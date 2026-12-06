@@ -89,7 +89,7 @@ export function createAutomationDeploy(
     logger,
   });
 
-  let timer: number | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
   let running: Promise<void> = Promise.resolve();
   let subscribed = false;
 

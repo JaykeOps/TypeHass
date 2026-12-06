@@ -238,9 +238,10 @@ export class AutomationRepository {
       `#!/bin/sh
 rm -f "$0"
 cat >/dev/null
-for name in $(env | sed -n 's/^\\(GIT_[A-Za-z_]*\\)=.*/\\1/p'); do unset "$name"; done
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git -C '${this.workDir}' push -q origin 'HEAD:${this.branch}' >&2
+# A clean environment, or the hook's GIT_DIR and quarantine variables would
+# point this push at the remote itself.
+env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \\
+  git -C '${this.workDir}' push -q origin 'HEAD:${this.branch}' >&2
 `,
     );
     await Deno.chmod(hook, 0o755);

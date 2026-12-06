@@ -5,7 +5,7 @@
  * Every git and ssh-keygen call runs with a hermetic environment, so the
  * machine's own git configuration never leaks into a test.
  */
-import { createLogger } from "../../lib/ha_logger.ts";
+import { createLogger, type Logger } from "../../lib/ha_logger.ts";
 import type {
   AutomationDeploy,
   AutomationDeployConfig,
@@ -54,13 +54,20 @@ export type SshKey = {
   publicKey: string;
 };
 
-export async function createSshKey(dir: string, name: string): Promise<SshKey> {
+/** An `ssh-keygen -t` key type. */
+export type SshKeyType = "ed25519" | "mldsa44-ed25519";
+
+export async function createSshKey(
+  dir: string,
+  name: string,
+  type: SshKeyType = "ed25519",
+): Promise<SshKey> {
   await Deno.mkdir(dir, { recursive: true });
   const privateKeyFile = `${dir}/${name}`;
   await exec("ssh-keygen", [
     "-q",
     "-t",
-    "ed25519",
+    type,
     "-N",
     "",
     "-C",
@@ -269,6 +276,78 @@ function signingArgs(key: SshKey | undefined): string[] {
     : ["-c", "commit.gpgsign=false"];
 }
 
+/** A logger that records every message instead of printing it. */
+export class RecordingLogger implements Logger {
+  readonly entries: { level: string; message: string }[] = [];
+
+  debug(message: string): void {
+    this.entries.push({ level: "debug", message });
+  }
+  info(message: string): void {
+    this.entries.push({ level: "info", message });
+  }
+  warn(message: string): void {
+    this.entries.push({ level: "warn", message });
+  }
+  error(message: string): void {
+    this.entries.push({ level: "error", message });
+  }
+  child(): Logger {
+    return this;
+  }
+
+  /** The messages logged at `level`, oldest first. */
+  messages(level: string): string[] {
+    return this.entries.filter((entry) => entry.level === level).map((entry) => entry.message);
+  }
+}
+
+/**
+ * Serve `repository` over SSH from a fake git host that lets in only
+ * `authorizedKey`, the way a deploy key works. It's an `ssh` on PATH that
+ * checks the `-i` key the client offers and runs the git command locally.
+ * Returns the `ssh://` URL to configure; disposing it restores PATH.
+ */
+export async function serveOverSsh(
+  repository: AutomationRepository,
+  dir: string,
+  authorizedKey: SshKey,
+): Promise<{ url: string } & Disposable> {
+  const binDir = `${dir}/fake-ssh-host`;
+  await Deno.mkdir(binDir, { recursive: true });
+  const [type, base64] = authorizedKey.publicKey.split(" ");
+  await Deno.writeTextFile(
+    `${binDir}/ssh`,
+    `#!/bin/sh
+# ssh [options] host command: find the offered key, then run the command.
+key=
+while [ $# -gt 1 ]; do
+  case "$1" in
+    -i) key=$2; shift 2 ;;
+    -o) shift 2 ;;
+    *) shift ;;
+  esac
+done
+offered=$(ssh-keygen -y -f "$key" 2>/dev/null | cut -d' ' -f1,2)
+if [ "$offered" != '${type} ${base64}' ]; then
+  echo "Permission denied (publickey)." >&2
+  exit 255
+fi
+# "git-upload-pack '/path'" -> "git upload-pack '/path'"
+exec sh -c "git \${1#git-}"
+`,
+  );
+  await Deno.chmod(`${binDir}/ssh`, 0o755);
+  const path = Deno.env.get("PATH") ?? "";
+  Deno.env.set("PATH", `${binDir}:${path}`);
+  return {
+    url: `ssh://git-host.test${repository.remoteDir}`,
+    [Symbol.dispose]() {
+      Deno.env.set("PATH", path);
+    },
+  };
+}
+
 /** A Home Assistant port that records every call. */
 export class FakeHomeAssistant implements HomeAssistantPort {
   readonly states: DeployStateUpdate[] = [];
@@ -423,8 +502,10 @@ export type DeployFixture = {
   projectDir: string;
   /** An allowed signer. */
   user: SshKey;
-  /** The Add-on's own key, pre-generated at `config.keyFile`. */
+  /** The Add-on signing key, pre-generated at `config.signingKeyFile`. */
   addon: SshKey;
+  /** The Add-on transport key, pre-generated at `config.transportKeyFile`. */
+  addonTransport: SshKey;
   /** A key that is not allowed. */
   attacker: SshKey;
   /** Signals regenerated types to every module built from `config`. */
@@ -451,9 +532,10 @@ export type DeployFixture = {
 export async function createDeployFixture(): Promise<DeployFixture> {
   const dir = await Deno.makeTempDir({ prefix: "typehass-deploy-" });
   const keysDir = `${dir}/keys`;
-  const [user, addon, attacker] = await Promise.all([
+  const [user, addon, addonTransport, attacker] = await Promise.all([
     createSshKey(keysDir, "user"),
-    createSshKey(keysDir, "addon"),
+    createSshKey(keysDir, "addon", "mldsa44-ed25519"),
+    createSshKey(keysDir, "addon_transport"),
     createSshKey(keysDir, "attacker"),
   ]);
   const repository = await AutomationRepository.create(dir);
@@ -472,6 +554,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
     projectDir,
     user,
     addon,
+    addonTransport,
     attacker,
     typegen,
     config: {
@@ -482,7 +565,8 @@ export async function createDeployFixture(): Promise<DeployFixture> {
       projectDir,
       dataDir: `${dir}/data`,
       denoDir: `${dir}/data/deno`,
-      keyFile: addon.privateKeyFile,
+      signingKeyFile: addon.privateKeyFile,
+      transportKeyFile: addonTransport.privateKeyFile,
       sdkSourceDir: SDK_SOURCE_DIR,
       generatedTypesFile,
       onTypesRegenerated: (listener) => typegen.onTypesRegenerated(listener),

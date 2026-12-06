@@ -44,7 +44,7 @@ export type AddonCommitter = {
 
 export function createAddonCommitter(options: {
   repository: Repository;
-  /** The Add-on's SSH private key, which signs. */
+  /** The Add-on signing key's private key file. */
   keyFile: string;
   /** Where the temporary index lives. */
   dataDir: string;

@@ -104,6 +104,7 @@ export class Typehass {
         "test",
         "--import-map=import_map.json",
         "--allow-run=git,ssh-keygen,deno",
+        "--allow-env=PATH",
         "--allow-read",
         "--allow-write",
         "--permit-no-files",

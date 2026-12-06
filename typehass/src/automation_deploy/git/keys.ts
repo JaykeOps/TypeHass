@@ -1,5 +1,5 @@
 /**
- * The Add-on's SSH key, and the git allowed-signers files that signature
+ * The Add-on's SSH keys, and the git allowed-signers files that signature
  * verification reads.
  */
 import type { Logger } from "../../lib/ha_logger.ts";
@@ -19,19 +19,48 @@ export function signersFilesIn(dataDir: string): SignersFiles {
   };
 }
 
-/** Generate the Add-on's key if it's missing, and log its public key. */
-export async function ensureKey(
-  keyFile: string,
+/**
+ * The Add-on's two keys of its own: the signing key signs only Add-on
+ * commits, and the transport key only authenticates to the git host.
+ */
+export type AddonKeys = {
+  signingKeyFile: string;
+  transportKeyFile: string;
+};
+
+/** Generate whichever of the Add-on's keys is missing. */
+export async function ensureKeys(
+  keys: AddonKeys,
   logger: Logger,
 ): Promise<void> {
-  if (await exists(keyFile)) return;
+  if (await generateKey(keys.signingKeyFile, "mldsa44-ed25519")) {
+    logger.info(
+      `Generated the Add-on signing key, which signs only the Add-on's own commits: ${await readPublicKey(
+        keys.signingKeyFile,
+      )}`,
+    );
+  }
+  // Git hosts refuse ML-DSA keys for authentication, so this one stays
+  // classical (ADR 0002).
+  if (await generateKey(keys.transportKeyFile, "ed25519")) {
+    logger.info(
+      `Generated the Add-on transport key. Add this public key to the Automation repository as a deploy key with write access: ${await readPublicKey(
+        keys.transportKeyFile,
+      )}`,
+    );
+  }
+}
+
+/** Generate a key of `type` at `keyFile` unless one exists there. */
+async function generateKey(keyFile: string, type: string): Promise<boolean> {
+  if (await exists(keyFile)) return false;
   await Deno.mkdir(keyFile.slice(0, keyFile.lastIndexOf("/")), {
     recursive: true,
   });
   await run("ssh-keygen", [
     "-q",
     "-t",
-    "ed25519",
+    type,
     "-N",
     "",
     "-C",
@@ -39,11 +68,7 @@ export async function ensureKey(
     "-f",
     keyFile,
   ]);
-  logger.info(
-    `Generated the Add-on's SSH key. Add this public key to the Automation repository as a deploy key with write access: ${await readPublicKey(
-      keyFile,
-    )}`,
-  );
+  return true;
 }
 
 export async function readPublicKey(keyFile: string): Promise<string> {
@@ -57,22 +82,24 @@ export function keyOf(publicKey: string): string | undefined {
 }
 
 /**
- * Write both allowed-signers files. The Add-on's own key is left out of the
- * allowed one even if listed, so it can never approve a deploy.
+ * Write both allowed-signers files. Neither of the Add-on's own keys is
+ * allowed, even if listed, so neither can ever approve a deploy. Only the
+ * signing key is in the Add-on's file: the transport key signs nothing.
  */
 export async function writeSignersFiles(
   files: SignersFiles,
   allowedSigners: string[],
-  keyFile: string,
+  keys: AddonKeys,
 ): Promise<void> {
-  const ownKey = keyOf(await readPublicKey(keyFile));
+  const signingKey = keyOf(await readPublicKey(keys.signingKeyFile));
+  const transportKey = keyOf(await readPublicKey(keys.transportKeyFile));
   await Deno.writeTextFile(
     files.allowed,
     allowedSigners
       .map(keyOf)
-      .filter((key) => key !== undefined && key !== ownKey)
+      .filter((key) => key !== undefined && key !== signingKey && key !== transportKey)
       .map((key) => `allowed ${key}\n`)
       .join(""),
   );
-  await Deno.writeTextFile(files.addon, `typehass ${ownKey}\n`);
+  await Deno.writeTextFile(files.addon, `typehass ${signingKey}\n`);
 }

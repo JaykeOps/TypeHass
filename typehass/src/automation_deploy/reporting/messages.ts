@@ -8,7 +8,8 @@ const CREATE_SIGNING_KEY = `${CREATE_POST_QUANTUM_KEY} -C "typehass signing" -f 
 
 export function notConfiguredMessage(
   missing: string,
-  publicKey: string,
+  /** The Add-on transport key's public key. */
+  transportKey: string,
 ): string {
   return [
     `${missing}, so TypeHass runs no automations. To set up the Automation repository:`,
@@ -17,7 +18,7 @@ export function notConfiguredMessage(
     "2. Add this public key to it as a deploy key with write access:",
     "",
     "   ```",
-    `   ${publicKey}`,
+    `   ${transportKey}`,
     "   ```",
     "",
     "3. Create your own post-quantum signing key with OpenSSH 10.4 or later. Only composite ML-DSA keys (`ssh-mldsa44-ed25519`) can be allowed signers:",
@@ -34,10 +35,8 @@ export function notConfiguredMessage(
 export function classicalSignersMessage(options: {
   /** The Classical keys listed under `allowed_signers`. */
   keys: string[];
-  /** The command that creates a post-quantum key. */
-  createKey: string;
-  /** The Add-on's deploy key. */
-  publicKey: string;
+  /** The Add-on transport key's public key. */
+  transportKey: string;
 }): string {
   return [
     "These keys under `allowed_signers` are not post-quantum, so TypeHass runs no automations:",
@@ -49,7 +48,7 @@ export function classicalSignersMessage(options: {
     "1. Create a post-quantum signing key with OpenSSH 10.4 or later:",
     "",
     "   ```",
-    `   ${options.createKey} -C "typehass signing" -f ~/.ssh/typehass_signing`,
+    `   ${CREATE_SIGNING_KEY}`,
     "   ```",
     "",
     "2. Sign your commits with it, and list its public key under `allowed_signers` instead of the keys above.",
@@ -58,7 +57,7 @@ export function classicalSignersMessage(options: {
     "The Add-on's deploy key for the Automation repository is:",
     "",
     "```",
-    options.publicKey,
+    options.transportKey,
     "```",
   ].join("\n");
 }

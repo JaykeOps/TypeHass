@@ -710,6 +710,22 @@ Deno.test("with a repository but no allowed signers, nothing is deployed", async
   equal(fx.ha.restarts, 0);
 });
 
+Deno.test("with no allowed signers, the notification and log say the signer's key must be post-quantum and how to create one", async () => {
+  await using fx = await createDeployFixture();
+  const logger = new RecordingLogger();
+  const deploy = createAutomationDeploy({ ...fx.config, allowedSigners: [], logger }, fx.ha);
+
+  await deploy.deployNow();
+
+  const message = fx.ha.lastNotification?.message ?? "";
+  const warning = logger.messages("warn").join("\n");
+  for (const text of [message, warning]) {
+    match(text, /post-quantum/);
+    match(text, /ssh-mldsa44-ed25519/);
+    match(text, /ssh-keygen -t mldsa44-ed25519/);
+  }
+});
+
 Deno.test("a load result while not configured keeps not_configured and the setup notification", async () => {
   await using fx = await createDeployFixture();
   const deploy = createAutomationDeploy(

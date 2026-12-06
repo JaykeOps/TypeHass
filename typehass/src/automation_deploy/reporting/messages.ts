@@ -1,6 +1,10 @@
 /** The Markdown of every notification the Automation deploy module raises. */
 import type { DiscardedEdit } from "../project/discarded_edits.ts";
 import { ENTRYPOINT } from "../project/staging.ts";
+import { CREATE_POST_QUANTUM_KEY } from "../git/keys.ts";
+
+/** The full command that creates a signing key an Allowed signer may use. */
+const CREATE_SIGNING_KEY = `${CREATE_POST_QUANTUM_KEY} -C "typehass signing" -f ~/.ssh/typehass_signing`;
 
 export function notConfiguredMessage(
   missing: string,
@@ -16,8 +20,14 @@ export function notConfiguredMessage(
     `   ${publicKey}`,
     "   ```",
     "",
-    "3. In the Add-on's options, set `repository_url` to the repository's SSH URL and list your own SSH signing public key under `allowed_signers`.",
-    "4. Restart the Add-on.",
+    "3. Create your own post-quantum signing key with OpenSSH 10.4 or later. Only composite ML-DSA keys (`ssh-mldsa44-ed25519`) can be allowed signers:",
+    "",
+    "   ```",
+    `   ${CREATE_SIGNING_KEY}`,
+    "   ```",
+    "",
+    "4. In the Add-on's options, set `repository_url` to the repository's SSH URL and list your signing key's public key under `allowed_signers`.",
+    "5. Restart the Add-on.",
   ].join("\n");
 }
 

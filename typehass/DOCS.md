@@ -41,9 +41,10 @@ its private data directory, each with its own job:
 
 Because no repository is configured yet, the Add-on runs no automations, sets
 the deploy sensor to `not_configured` and raises a notification titled
-**TypeHass automation deploy** that shows the transport key. Both public keys
-are also in the Add-on's log; the line to copy is the one that says to add it as
-a deploy key.
+**TypeHass automation deploy** that shows the transport key and the
+`ssh-keygen -t mldsa44-ed25519` command that creates your post-quantum signing
+key (step 4). Both public keys are also in the Add-on's log; the line to copy is
+the one that says to add it as a deploy key.
 
 The private keys never leave the Add-on. Neither key can ever approve a deploy,
 even if you list it as an allowed signer.

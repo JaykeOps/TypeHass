@@ -9,9 +9,10 @@ import { parse } from "yaml";
 
 /**
  * Nix, to build the flake's ci-toolchain package: the git, OpenSSH and Deno
- * pinned by flake.lock, the same as the dev shell's.
+ * pinned by flake.lock, the same as the dev shell's. Pinned by digest too, since
+ * the image's own shell tools run the tests; Renovate bumps both.
  */
-const NIX_IMAGE = "nixos/nix:2.36.0";
+const NIX_IMAGE = "nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470";
 
 /** The post-quantum key type Automation deploys are signed with (ADR 0002). */
 const SIGNING_KEY_TYPE = "mldsa44-ed25519";

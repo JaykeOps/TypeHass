@@ -40,6 +40,15 @@
         "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(\\s+versioning=(?<versioning>\\S+))?\\s+ARG\\s+[A-Z0-9_]+_VERSION=(?<currentValue>\\S+)"
       ],
       "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
+    },
+    {
+      "description": "Container images the Dagger module pulls, written as \"<image>:<tag>@sha256:<digest>\" strings in .dagger/src",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)\\.dagger/src/.+\\.ts$/"],
+      "matchStrings": [
+        "\"(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [

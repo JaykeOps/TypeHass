@@ -56,7 +56,7 @@ export function openRepository(options: {
   /** The Add-on's private data directory; the repository lives in it. */
   dataDir: string;
   /** The Add-on transport key's private key file. */
-  keyFile: string;
+  transportKeyFile: string;
   branch: string;
 }): Repository {
   const dir = `${options.dataDir}/repository.git`;
@@ -67,7 +67,7 @@ export function openRepository(options: {
     GIT_TERMINAL_PROMPT: "0",
     GIT_SSH_COMMAND: [
       "ssh",
-      `-i ${options.keyFile}`,
+      `-i ${options.transportKeyFile}`,
       "-o IdentitiesOnly=yes",
       "-o StrictHostKeyChecking=accept-new",
       `-o UserKnownHostsFile=${options.dataDir}/known_hosts`,

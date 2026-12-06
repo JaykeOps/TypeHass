@@ -38,7 +38,7 @@ Deno.test("at startup, changed types are published as one Add-on-signed commit t
 
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, userTip);
-  equal(await fx.repository.isSignedBy(published, fx.addon), true);
+  equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
   equal(
     await fx.repository.remoteFile("sdk/generated/mod.ts"),
     NEW_GENERATED_TYPES.trimEnd(),
@@ -69,7 +69,7 @@ Deno.test("types regenerated while started are published, and not once stopped",
 
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, atStartup);
-  equal(await fx.repository.isSignedBy(published, fx.addon), true);
+  equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
   equal(
     await fx.repository.remoteFile("sdk/generated/mod.ts"),
     NEW_GENERATED_TYPES.trimEnd(),
@@ -113,7 +113,7 @@ Deno.test("a user push that lands during a publish is rebased onto, and both sur
 
   const [published, ...rest] = await fx.repository.remoteLog();
   deepStrictEqual(rest, [userCommit, base]);
-  equal(await fx.repository.isSignedBy(published, fx.addon), true);
+  equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
   equal(await fx.repository.isSignedBy(userCommit, fx.user), true);
   deepStrictEqual(unmanaged(await fx.repository.changedPaths(published)), []);
   equal(
@@ -174,7 +174,7 @@ Deno.test("a commit signed by the Add-on's key that touches a user file is refus
 
   const tip = await fx.repository.commitAndPush(
     { "sdk/mod.ts": "export {};\n", "main.ts": EVIL_ENTRYPOINT },
-    { signWith: fx.addon },
+    { signWith: fx.addonSigning },
   );
   await deploy.deployNow();
 
@@ -221,14 +221,14 @@ Deno.test("a merge commit signed by the Add-on's key is refused even if it touch
   await fx.repository.git("checkout", "-q", "-b", "side");
   await fx.repository.commit(
     { "sdk/extra.ts": "export const extra = 1;\n" },
-    { signWith: fx.addon },
+    { signWith: fx.addonSigning },
   );
   await fx.repository.git("checkout", "-q", "main");
   await fx.repository.commit(
     { "sdk/other.ts": "export const other = 1;\n" },
-    { signWith: fx.addon },
+    { signWith: fx.addonSigning },
   );
-  const merge = await fx.repository.merge("side", { signWith: fx.addon });
+  const merge = await fx.repository.merge("side", { signWith: fx.addonSigning });
   await fx.repository.push();
   await deploy.deployNow();
 
@@ -248,7 +248,7 @@ Deno.test("an Add-on commit doesn't vouch for an unsigned user commit on the fir
   equal(
     await fx.repository.isSignedBy(
       (await fx.repository.remoteLog())[0],
-      fx.addon,
+      fx.addonSigning,
     ),
     true,
   );
@@ -261,11 +261,11 @@ Deno.test("on the first deploy, a history of only Add-on commits down to the roo
   await using fx = await createDeployFixture();
   await fx.repository.commit(
     { "sdk/mod.ts": "export {};\n" },
-    { signWith: fx.addon },
+    { signWith: fx.addonSigning },
   );
   const tip = await fx.repository.commitAndPush(
     { "sdk/extra.ts": "export const extra = 1;\n" },
-    { signWith: fx.addon },
+    { signWith: fx.addonSigning },
   );
 
   await createAutomationDeploy(fx.config, fx.ha).deployNow();

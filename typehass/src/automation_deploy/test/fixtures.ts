@@ -85,6 +85,13 @@ export async function createSshKey(
   };
 }
 
+/**
+ * A hardware-backed FIDO key's public key line, a Classical key. No test can
+ * make one without the hardware.
+ */
+export const FIDO_PUBLIC_KEY =
+  "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhAAAABHNzaDo= user@yubikey";
+
 /** File contents keyed by path relative to the repository root. */
 export type Files = Record<string, string>;
 
@@ -506,7 +513,7 @@ export type DeployFixture = {
   /** An allowed signer: a post-quantum key. */
   user: SshKey;
   /** The Add-on signing key, pre-generated at `config.signingKeyFile`. */
-  addon: SshKey;
+  addonSigning: SshKey;
   /** The Add-on transport key, pre-generated at `config.transportKeyFile`. */
   addonTransport: SshKey;
   /** A post-quantum key that is not allowed. */
@@ -537,9 +544,9 @@ export type DeployFixture = {
 export async function createDeployFixture(): Promise<DeployFixture> {
   const dir = await Deno.makeTempDir({ prefix: "typehass-deploy-" });
   const keysDir = `${dir}/keys`;
-  const [user, addon, addonTransport, attacker, classicalAttacker] = await Promise.all([
+  const [user, addonSigning, addonTransport, attacker, classicalAttacker] = await Promise.all([
     createSshKey(keysDir, "user", "mldsa44-ed25519"),
-    createSshKey(keysDir, "addon", "mldsa44-ed25519"),
+    createSshKey(keysDir, "addon_signing", "mldsa44-ed25519"),
     createSshKey(keysDir, "addon_transport", "ed25519"),
     createSshKey(keysDir, "attacker", "mldsa44-ed25519"),
     createSshKey(keysDir, "classical-attacker", "ed25519"),
@@ -559,7 +566,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
     ha: new FakeHomeAssistant(),
     projectDir,
     user,
-    addon,
+    addonSigning,
     addonTransport,
     attacker,
     classicalAttacker,
@@ -572,7 +579,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
       projectDir,
       dataDir: `${dir}/data`,
       denoDir: `${dir}/data/deno`,
-      signingKeyFile: addon.privateKeyFile,
+      signingKeyFile: addonSigning.privateKeyFile,
       transportKeyFile: addonTransport.privateKeyFile,
       sdkSourceDir: SDK_SOURCE_DIR,
       generatedTypesFile,

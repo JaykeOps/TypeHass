@@ -72,7 +72,7 @@ export function createAutomationDeploy(
 
   const repository = openRepository({
     dataDir: config.dataDir,
-    keyFile: config.transportKeyFile,
+    transportKeyFile: config.transportKeyFile,
     branch: config.branch,
   });
   const signersFiles = signersFilesIn(config.dataDir);
@@ -80,7 +80,7 @@ export function createAutomationDeploy(
   const reporter = createReporter(ha);
   const committer = createAddonCommitter({
     repository,
-    keyFile: config.signingKeyFile,
+    signingKeyFile: config.signingKeyFile,
     dataDir: config.dataDir,
     logger,
   });

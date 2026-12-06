@@ -45,7 +45,7 @@ export type AddonCommitter = {
 export function createAddonCommitter(options: {
   repository: Repository;
   /** The Add-on signing key's private key file. */
-  keyFile: string;
+  signingKeyFile: string;
   /** Where the temporary index lives. */
   dataDir: string;
   logger: Logger;
@@ -101,7 +101,7 @@ export function createAddonCommitter(options: {
         "-c",
         "gpg.format=ssh",
         "-c",
-        `user.signingkey=${options.keyFile}`,
+        `user.signingkey=${options.signingKeyFile}`,
         "commit-tree",
         "-S",
         ...(parent ? ["-p", parent] : []),

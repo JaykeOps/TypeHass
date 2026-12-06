@@ -43,8 +43,10 @@ Because no repository is configured yet, the Add-on runs no automations, sets
 the deploy sensor to `not_configured` and raises a notification titled
 **TypeHass automation deploy** that shows the transport key and the
 `ssh-keygen -t mldsa44-ed25519` command that creates your post-quantum signing
-key (step 4). Both public keys are also in the Add-on's log; the line to copy is
-the one that says to add it as a deploy key.
+key (step 4). The Add-on also logs both public keys when it generates them, on
+this first start, and logs the transport key again on every start until the
+repository is configured; the line to copy is the one that says to add it as a
+deploy key.
 
 The private keys never leave the Add-on. Neither key can ever approve a deploy,
 even if you list it as an allowed signer.
@@ -140,7 +142,9 @@ On the Add-on's **Configuration** tab, set:
   whole public key line, for example the contents of
   `~/.ssh/typehass_signing.pub`, which starts with `ssh-mldsa44-ed25519`. The
   Add-on deploys nothing until at least one is listed. Don't list the Add-on's
-  own keys: they never count.
+  own keys. The signing key is ignored there, so it never approves a deploy;
+  the transport key is an Ed25519 key, so listing it is reported as a classical
+  key (below).
 
 Save and restart the Add-on. On the first connection it trusts and remembers the
 git host's SSH host key.

@@ -1,8 +1,8 @@
 /** Seeding an empty Automation repository from Home Assistant. */
 import type { Logger } from "../lib/ha_logger.ts";
-import type { AddonCommitter } from "./addon_commits.ts";
-import type { DeployedCommitRecord } from "./deployed_commit.ts";
-import type { Repository } from "./repository.ts";
+import type { AddonCommitter } from "./git/addon_commits.ts";
+import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
+import type { Repository } from "./git/repository.ts";
 
 /**
  * Seed the branch of the empty Automation repository: commit the Automation

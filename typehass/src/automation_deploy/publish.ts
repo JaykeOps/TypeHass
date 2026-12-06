@@ -1,12 +1,12 @@
 /** Publishing the Add-on's SDK, generated types and tsconfig.json. */
 import type { Logger } from "../lib/ha_logger.ts";
-import type { AddonCommitter } from "./addon_commits.ts";
-import { removeIfPresent } from "./fs.ts";
+import type { AddonCommitter } from "./git/addon_commits.ts";
+import { removeIfPresent } from "./system/fs.ts";
 import {
   MANAGED_PATHS,
   type ManagedSources,
   writeManagedPaths,
-} from "./managed_paths.ts";
+} from "./project/managed_paths.ts";
 
 /**
  * When the Add-on-managed paths differ from the branch tip, commit only

@@ -1,6 +1,6 @@
 /** The Markdown of every notification the Automation deploy module raises. */
-import type { DiscardedEdit } from "./discarded_edits.ts";
-import { ENTRYPOINT } from "./staging.ts";
+import type { DiscardedEdit } from "../project/discarded_edits.ts";
+import { ENTRYPOINT } from "../project/staging.ts";
 
 export function notConfiguredMessage(
   missing: string,

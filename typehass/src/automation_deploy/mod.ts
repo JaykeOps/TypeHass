@@ -6,28 +6,37 @@
  * polling loop or call `deployNow()`. Home Assistant is reached only through
  * the `HomeAssistantPort` you pass in.
  *
- * This file wires the parts together and owns when work runs: one task at a
- * time, on the polling timer, on deploy requests and on type regenerations.
- * What each task does lives next to it: `deploy.ts` (fetch, verify, stage,
- * check, mirror), `publish.ts`, `seed.ts`, and the helpers they use.
+ * This file is the module's public interface. It wires the parts together
+ * and owns when work runs: one task at a time, on the polling timer, on
+ * deploy requests and on type regenerations. The layout:
+ *
+ * - `types.ts`: the public types, re-exported here.
+ * - `deploy.ts`, `publish.ts`, `seed.ts`: the module's three tasks.
+ * - `git/`: the Add-on's copy of the Automation repository, signature rules,
+ *   keys, the Add-on's own commits and the record of the last deploy.
+ * - `project/`: staging a commit and writing the Automation project.
+ * - `reporting/`: the deploy sensor, notifications and their texts.
+ * - `system/`: running subprocesses and small filesystem helpers.
+ * - `daemon.ts`, `home_assistant.ts`: the Add-on's wiring and its adapter
+ *   for the Home Assistant port; not used by this file.
  */
 import { errorMessage } from "../addon.ts";
 import { createLogger } from "../lib/ha_logger.ts";
-import { createAddonCommitter } from "./addon_commits.ts";
+import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
-import { openDeployedCommitRecord } from "./deployed_commit.ts";
+import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
 import {
   ensureKey,
   keyOf,
   readPublicKey,
   signersFilesIn,
   writeSignersFiles,
-} from "./keys.ts";
-import { notConfiguredMessage } from "./messages.ts";
+} from "./git/keys.ts";
+import { notConfiguredMessage } from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
-import { createReporter } from "./reporter.ts";
-import { openRepository } from "./repository.ts";
-import { createVerifier } from "./signatures.ts";
+import { createReporter } from "./reporting/reporter.ts";
+import { openRepository } from "./git/repository.ts";
+import { createVerifier } from "./git/signatures.ts";
 import type {
   AutomationDeploy,
   AutomationDeployConfig,

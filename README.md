@@ -14,11 +14,12 @@ version as the Add-on.
    repository with what is in `/config/typehass` today.
 2. You clone it, write automations in your own editor, and `git pull` the SDK
    and the generated entity and service types the Add-on commits.
-3. You commit, signed with your own SSH key, and push. The Add-on fetches the
-   repository every minute (or when you fire the `typehass_deploy` event),
-   verifies that every new commit is signed by a key you allowed, type-checks
-   it, and only then deploys it and restarts. A commit that fails any of these
-   is refused, and the previous deploy keeps running.
+3. You commit, signed with your own post-quantum SSH key
+   (`ssh-mldsa44-ed25519`), and push. The Add-on fetches the repository every
+   minute (or when you fire the `typehass_deploy` event), verifies that every
+   new commit is signed by a key you allowed, type-checks it, and only then
+   deploys it and restarts. A commit that fails any of these is refused, and the
+   previous deploy keeps running.
 4. `sensor.typehass_automation_deploy` and a persistent notification tell you
    how each deploy went.
 

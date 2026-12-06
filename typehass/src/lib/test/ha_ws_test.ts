@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal } from "node:assert/strict";
-import { createLogger } from "./ha_logger.ts";
-import { HomeAssistantWs } from "./ha_ws.ts";
+import { createLogger } from "../ha_logger.ts";
+import { HomeAssistantWs } from "../ha_ws.ts";
 
 type Message = Record<string, unknown>;
 

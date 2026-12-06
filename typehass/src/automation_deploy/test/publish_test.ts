@@ -1,12 +1,12 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
-import { createAutomationDeploy } from "./mod.ts";
+import { createAutomationDeploy } from "../mod.ts";
 import {
   createDeployFixture,
   type DeployFixture,
   GENERATED_TYPES,
   readTree,
   VALID_ENTRYPOINT,
-} from "./testing.ts";
+} from "./fixtures.ts";
 
 /** Generated types after an entity was added in Home Assistant. */
 const NEW_GENERATED_TYPES =

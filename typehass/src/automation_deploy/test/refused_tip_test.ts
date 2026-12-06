@@ -1,10 +1,10 @@
 import { equal, match } from "node:assert/strict";
-import { type AutomationDeploy, createAutomationDeploy } from "./mod.ts";
+import { type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
 import {
   createDeployFixture,
   type DeployFixture,
   VALID_ENTRYPOINT,
-} from "./testing.ts";
+} from "./fixtures.ts";
 
 /** Seconds between polls: short, so a test sees many of them. */
 const FAST = 0.05;

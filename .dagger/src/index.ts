@@ -60,6 +60,27 @@ export class Typehass {
     } (BUILD_VERSION=${version})`;
   }
 
+  /**
+   * Lint the commit messages in `from..to` with commitlint, as the PR check
+   * on GitHub does for every commit in a PR. Run it before pushing:
+   * `dagger call lint-commits --from=origin/master`.
+   *
+   * @param source Repository root, with its git history. Defaults to the repository this module lives in.
+   * @param from The commit the range starts after, e.g. `origin/master`.
+   * @param to The last commit in the range.
+   */
+  @func()
+  async lintCommits(
+    @argument({
+      defaultPath: "/",
+      ignore: ["**/.deno", "**/node_modules", ".dagger/sdk"],
+    }) source: Directory,
+    from: string,
+    to = "HEAD",
+  ): Promise<string> {
+    return await dag.commitlint().lintRange(source, from, to);
+  }
+
   /** Run deno check, fmt, lint and test on the Add-on source. */
   private async verify(addon: Directory): Promise<void> {
     await dag

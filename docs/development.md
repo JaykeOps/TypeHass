@@ -59,3 +59,29 @@ before pushing:
 ```sh
 dagger call lint-commits --from=origin/master
 ```
+
+## Where tests go
+
+Each module keeps its tests in a `test/` folder next to its source:
+
+```text
+src/automation_deploy/
+├── mod.ts
+├── daemon.ts
+└── test/
+    ├── fixtures.ts       # helpers shared by this module's tests
+    ├── deploy_test.ts
+    └── publish_test.ts
+```
+
+- Name a test file after the behaviour it covers (`publish_test.ts`), not after
+  a source file. Most tests drive a module through its public interface, so
+  there is often no `publish.ts` to match.
+- Keep the `_test.ts` suffix. `deno test` only finds files named `*_test.ts`,
+  `*.test.ts` or `test.ts`.
+- Put test helpers and fixtures in `test/` as well, never among the source
+  files.
+- Tests for the **SDK** go in `src/lib/test/`. The SDK sync and the Automation
+  deploy copy `src/lib` into the **Automation project** and publish it to the
+  **Automation repository**, and they leave out `test/` folders and
+  `*_test.ts` files, so the SDK's tests never reach a user.

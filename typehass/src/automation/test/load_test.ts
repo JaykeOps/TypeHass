@@ -16,7 +16,7 @@ Deno.test("keepAlive keeps a process with nothing else to do running", async () 
       stdout: "null",
       stderr: "null",
     }).spawn();
-    let timeout: number | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     const stillRunning = await Promise.race([
       child.status.then(() => false),
       new Promise<boolean>((resolve) => {

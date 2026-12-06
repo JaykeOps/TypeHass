@@ -158,7 +158,7 @@ export type HassEntities = Partial<{
   }
 }
 
-let syncTimer: number | undefined;
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
 let syncInFlight = false;
 let syncAgain = false;
 let lastSyncReason = "manual";

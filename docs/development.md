@@ -53,6 +53,11 @@ repository root:
 dagger call check --source=.
 ```
 
+The checks and tests run with the git, OpenSSH and Deno that `flake.lock`
+pins, the same ones as the dev shell. Change them in `flake.nix`'s `toolchain`
+list. The check first makes an `mldsa44-ed25519` key and fails if that OpenSSH
+can't, since Automation deploys need OpenSSH 10.4+ (ADR 0002).
+
 Every PR also lints each of its commit messages with commitlint. Check yours
 before pushing:
 

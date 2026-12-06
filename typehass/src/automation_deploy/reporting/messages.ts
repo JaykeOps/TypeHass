@@ -21,6 +21,38 @@ export function notConfiguredMessage(
   ].join("\n");
 }
 
+export function classicalSignersMessage(options: {
+  /** The Classical keys listed under `allowed_signers`. */
+  keys: string[];
+  /** The command that creates a post-quantum key. */
+  createKey: string;
+  /** The Add-on's deploy key. */
+  publicKey: string;
+}): string {
+  return [
+    "These keys under `allowed_signers` are not post-quantum, so TypeHass runs no automations:",
+    "",
+    ...options.keys.map((key) => `- \`${key}\``),
+    "",
+    "Only composite ML-DSA keys (`ssh-mldsa44-ed25519`) can be allowed signers, so that a break of RSA or elliptic curves can't forge a deploy. To fix it:",
+    "",
+    "1. Create a post-quantum signing key with OpenSSH 10.4 or later:",
+    "",
+    "   ```",
+    `   ${options.createKey} -C "typehass signing" -f ~/.ssh/typehass_signing`,
+    "   ```",
+    "",
+    "2. Sign your commits with it, and list its public key under `allowed_signers` instead of the keys above.",
+    "3. Restart the Add-on.",
+    "",
+    "The Add-on's deploy key for the Automation repository is:",
+    "",
+    "```",
+    options.publicKey,
+    "```",
+  ].join("\n");
+}
+
 export function fetchFailedMessage(branch: string, error: string): string {
   return `Couldn't fetch branch \`${branch}\` of the Automation repository. The previous deploy keeps running.\n\n${
     codeBlock(error)

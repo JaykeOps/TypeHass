@@ -375,8 +375,7 @@ export async function readTree(dir: string, prefix = ""): Promise<Files> {
 }
 
 /** A minimal Automation project entrypoint that type-checks against the SDK. */
-export const VALID_ENTRYPOINT =
-  `import type { TypeHassContext } from "typehass";
+export const VALID_ENTRYPOINT = `import type { TypeHassContext } from "typehass";
 
 export default function main({ logger }: TypeHassContext): void {
   logger.info("hello from the automation project");
@@ -384,8 +383,7 @@ export default function main({ logger }: TypeHassContext): void {
 `;
 
 /** Generated types as the Add-on's typegen would write them. */
-export const GENERATED_TYPES =
-  `export const ENTITY_IDS = ["light.kitchen"] as const;
+export const GENERATED_TYPES = `export const ENTITY_IDS = ["light.kitchen"] as const;
 export type EntityId = typeof ENTITY_IDS[number];
 
 export const SERVICE_IDS = ["light.turn_on"] as const;

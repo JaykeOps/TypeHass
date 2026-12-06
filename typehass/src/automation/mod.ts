@@ -1,8 +1,4 @@
-import {
-  createLogger,
-  HomeAssistantWs,
-  type TypeHassContext,
-} from "../lib/mod.ts";
+import { createLogger, HomeAssistantWs, type TypeHassContext } from "../lib/mod.ts";
 import type { LoadResult } from "../automation_deploy/mod.ts";
 import { ENTRYPOINT_FILE, logLevel, supervisorToken } from "../addon.ts";
 

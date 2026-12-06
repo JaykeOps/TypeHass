@@ -24,9 +24,7 @@ export async function run(
   const decoder = new TextDecoder();
   if (!output.success) {
     throw new Error(
-      `${command} ${args.join(" ")} failed: ${
-        decoder.decode(output.stderr).trim()
-      }`,
+      `${command} ${args.join(" ")} failed: ${decoder.decode(output.stderr).trim()}`,
     );
   }
   return decoder.decode(output.stdout).trim();

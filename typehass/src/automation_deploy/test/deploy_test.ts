@@ -1,9 +1,4 @@
-import {
-  deepStrictEqual,
-  doesNotMatch,
-  equal,
-  match,
-} from "node:assert/strict";
+import { deepStrictEqual, doesNotMatch, equal, match } from "node:assert/strict";
 import { type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
 import {
   createDeployFixture,
@@ -99,9 +94,7 @@ Deno.test("the SDK's own tests are not deployed with it", async () => {
 /** Paths under sdk/ that are test code: a test/ folder or a `*_test.ts`. */
 function sdkTestFiles(paths: string[] | Files): string[] {
   const list = Array.isArray(paths) ? paths : Object.keys(paths);
-  return list.filter((path) =>
-    /^sdk\/(.+\/)?(test\/|[^/]*_test\.ts$)/.test(path)
-  );
+  return list.filter((path) => /^sdk\/(.+\/)?(test\/|[^/]*_test\.ts$)/.test(path));
 }
 
 function prefixed(prefix: string, files: Files): Files {
@@ -159,8 +152,7 @@ Deno.test("dependencies in the committed deno.json are deployed with the typehas
         imports: { "helpers/": "./vendor/helpers/" },
         tasks: { hello: "echo hello" },
       }),
-      "vendor/helpers/greet.ts":
-        "export const greet = (name: string): string => `hi ${name}`;\n",
+      "vendor/helpers/greet.ts": "export const greet = (name: string): string => `hi ${name}`;\n",
       "main.ts": `import { greet } from "helpers/greet.ts";
 ${VALID_ENTRYPOINT}
 export const greeting: string = greet("house");

@@ -2,11 +2,7 @@
 import type { Logger } from "../lib/ha_logger.ts";
 import type { AddonCommitter } from "./git/addon_commits.ts";
 import { removeIfPresent } from "./system/fs.ts";
-import {
-  MANAGED_PATHS,
-  type ManagedSources,
-  writeManagedPaths,
-} from "./project/managed_paths.ts";
+import { MANAGED_PATHS, type ManagedSources, writeManagedPaths } from "./project/managed_paths.ts";
 
 /**
  * When the Add-on-managed paths differ from the branch tip, commit only
@@ -31,14 +27,12 @@ export async function publishManagedPaths(options: {
     let branchMissing = false;
     const commit = await committer.commitAndPush(options.url, (parent) => {
       branchMissing = parent === undefined;
-      return parent === undefined
-        ? Promise.resolve(undefined)
-        : committer.commit({
-          parent,
-          sourceDir,
-          paths: MANAGED_PATHS,
-          message: "chore(typehass): publish the SDK and generated types",
-        });
+      return parent === undefined ? Promise.resolve(undefined) : committer.commit({
+        parent,
+        sourceDir,
+        paths: MANAGED_PATHS,
+        message: "chore(typehass): publish the SDK and generated types",
+      });
     });
     if (branchMissing) {
       logger.info(

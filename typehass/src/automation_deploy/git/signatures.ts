@@ -143,8 +143,6 @@ export function createVerifier(
 /** Why `commit` doesn't count as signed. */
 function unsignedDetail(commit: CommitSignature): string {
   return `Commit ${commit.sha} is ${
-    commit.signer
-      ? `signed by ${commit.signer}, which is not an allowed key`
-      : "not signed"
+    commit.signer ? `signed by ${commit.signer}, which is not an allowed key` : "not signed"
   }`;
 }

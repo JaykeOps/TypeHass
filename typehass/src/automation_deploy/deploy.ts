@@ -8,10 +8,7 @@ import { errorMessage } from "../addon.ts";
 import type { Logger } from "../lib/ha_logger.ts";
 import type { AddonCommitter } from "./git/addon_commits.ts";
 import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
-import {
-  findEditsOnHomeAssistant,
-  findFilesReplaced,
-} from "./project/discarded_edits.ts";
+import { findEditsOnHomeAssistant, findFilesReplaced } from "./project/discarded_edits.ts";
 import { removeIfPresent } from "./system/fs.ts";
 import type { ManagedSources } from "./project/managed_paths.ts";
 import {
@@ -28,12 +25,7 @@ import type { Repository } from "./git/repository.ts";
 import { seed } from "./seed.ts";
 import type { Verifier } from "./git/signatures.ts";
 import { check, stage } from "./project/staging.ts";
-import type {
-  DeployRequest,
-  DeployState,
-  DeployStateUpdate,
-  HomeAssistantPort,
-} from "./types.ts";
+import type { DeployRequest, DeployState, DeployStateUpdate, HomeAssistantPort } from "./types.ts";
 
 /** What started a fetch-and-deploy: the polling loop, or a deploy request. */
 export type Trigger = "poll" | "request";
@@ -113,9 +105,7 @@ export function createDeployer(options: {
     try {
       fetched = await fetchBranch(deployed);
     } catch (error) {
-      const detail = `Couldn't fetch the Automation repository: ${
-        errorMessage(error)
-      }`;
+      const detail = `Couldn't fetch the Automation repository: ${errorMessage(error)}`;
       logger.warn(detail);
       fetchFailed = true;
       await reporter.report(
@@ -259,9 +249,7 @@ export function createDeployer(options: {
     await removeIfPresent(stagingDir);
     if (discarded.length > 0) {
       logger.warn(
-        `Discarded edits made on Home Assistant: ${
-          discarded.map((edit) => edit.path).join(", ")
-        }`,
+        `Discarded edits made on Home Assistant: ${discarded.map((edit) => edit.path).join(", ")}`,
       );
       await options.ha.raiseDiscardedEditsNotification({
         message: discardedEditsMessage({

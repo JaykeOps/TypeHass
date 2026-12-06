@@ -28,18 +28,14 @@ export async function runAutomationDeployDaemon(
   const logger = createLogger("automation-deploy", logLevel());
   const options = await readExistingJsonConfig(OPTIONS_FILE);
   const allowedSigners = Array.isArray(options.allowed_signers)
-    ? options.allowed_signers.filter((key): key is string =>
-      typeof key === "string" && key.trim() !== ""
-    )
+    ? options.allowed_signers.filter((key): key is string => typeof key === "string" && key.trim() !== "")
     : [];
 
   const deploy = createAutomationDeploy({
     repositoryUrl: stringOption(options.repository_url),
     branch: stringOption(options.repository_branch) ?? "main",
     allowedSigners,
-    pollIntervalSeconds: typeof options.poll_interval_seconds === "number"
-      ? options.poll_interval_seconds
-      : 60,
+    pollIntervalSeconds: typeof options.poll_interval_seconds === "number" ? options.poll_interval_seconds : 60,
     projectDir: PROJECT_DIR,
     dataDir: DATA_DIR,
     denoDir: DENO_DIR,
@@ -56,7 +52,5 @@ export async function runAutomationDeployDaemon(
 }
 
 function stringOption(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== ""
-    ? value.trim()
-    : undefined;
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }

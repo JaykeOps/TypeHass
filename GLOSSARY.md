@@ -37,5 +37,27 @@ The remote git repository that the user and the **Add-on** share. The user pushe
 _Avoid_: Config repo, TypeHass repository, remote
 
 **Automation deploy**:
-The **Add-on** bringing a new commit of the **Automation repository** into service: replacing the **Automation project** on Home Assistant with that commit's and restarting the automations. Only work signed by one of the user's allowed keys is ever deployed; anything else is refused and the previous deploy keeps running.
+The **Add-on** bringing a new commit of the **Automation repository** into service: replacing the **Automation project** on Home Assistant with that commit's and restarting the automations. Only work signed by an **Allowed signer** is ever deployed; anything else is refused and the previous deploy keeps running.
 _Avoid_: Sync, push, upload, Release
+
+### Keys
+
+**Allowed signer**:
+A post-quantum public key the user lists whose signatures approve an **Automation deploy**. Neither of the **Add-on**'s own keys is ever one.
+_Avoid_: Allowed key, trusted key
+
+**Classical key**:
+A key the user lists that is not post-quantum, such as RSA, ECDSA, Ed25519 or a hardware-backed key of those kinds. It is never an **Allowed signer**, and listing one is a configuration error.
+_Avoid_: Legacy key, weak key
+
+**Add-on signing key**:
+The **Add-on**'s own post-quantum key, which signs only **Add-on commits**.
+_Avoid_: Add-on key, deploy key
+
+**Add-on transport key**:
+The **Add-on**'s own key that logs it in to the git host hosting the **Automation repository**. It signs nothing.
+_Avoid_: Deploy key (except as the name of the git host's field it is pasted into), Add-on key
+
+**Add-on commit**:
+A commit in the **Automation repository** signed by the **Add-on signing key** that changes only what the **Add-on** publishes there, never the **Automation project**.
+_Avoid_: SDK commit, bot commit

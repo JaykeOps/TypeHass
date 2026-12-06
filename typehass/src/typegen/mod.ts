@@ -104,9 +104,7 @@ async function generateTypes(reason = "manual"): Promise<void> {
       .sort((a, b) => a.localeCompare(b));
 
     const serviceIds = serviceDomains
-      .flatMap(({ domain, services }) =>
-        Object.keys(services).map((service) => `${domain}.${service}`)
-      )
+      .flatMap(({ domain, services }) => Object.keys(services).map((service) => `${domain}.${service}`))
       .filter((serviceId) => serviceId.length > 0)
       .sort((a, b) => a.localeCompare(b));
 
@@ -258,9 +256,7 @@ function startEntityWatcher(): void {
     if (payload.type === "result") {
       if (!payload.success) {
         console.error(
-          `❌ WebSocket subscription failed: ${
-            payload.error?.message ?? "unknown error"
-          }`,
+          `❌ WebSocket subscription failed: ${payload.error?.message ?? "unknown error"}`,
         );
       }
 

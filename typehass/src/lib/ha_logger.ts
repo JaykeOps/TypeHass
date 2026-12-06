@@ -20,11 +20,9 @@ export function createLogger(
   scope: string,
   level: LogLevel = "info",
 ): Logger {
-  const shouldLog = (messageLevel: Exclude<LogLevel, "silent">) =>
-    LOG_PRIORITY[messageLevel] >= LOG_PRIORITY[level];
+  const shouldLog = (messageLevel: Exclude<LogLevel, "silent">) => LOG_PRIORITY[messageLevel] >= LOG_PRIORITY[level];
 
-  const format = (message: string) =>
-    `${new Date().toISOString()} [${scope}] ${message}`;
+  const format = (message: string) => `${new Date().toISOString()} [${scope}] ${message}`;
 
   return {
     debug(message, data) {

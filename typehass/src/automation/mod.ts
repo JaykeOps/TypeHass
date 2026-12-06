@@ -1,8 +1,4 @@
-import {
-  createLogger,
-  HomeAssistantWs,
-  type TypeHassContext,
-} from "../lib/mod.ts";
+import { createLogger, HomeAssistantWs, type TypeHassContext } from "../lib/mod.ts";
 
 const AUTOMATIONS_ENTRYPOINT = "file:///config/typehass/main.ts";
 

@@ -29,9 +29,10 @@ jobs:
         with:
           version: v0.21.12
           verb: call
-          module: github.com/JaykeOps/daggerverse/commitlint@v0.2.2
+          # lint-commits (.dagger/src/index.ts) wraps the commitlint module
+          # pinned in dagger.json, so the PR check and a local run match.
           args: >
-            lint-range
+            lint-commits
             --source=.
             --from=${{ github.event.pull_request.base.sha }}
             --to=${{ github.event.pull_request.head.sha }}

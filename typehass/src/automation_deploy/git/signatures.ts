@@ -7,7 +7,7 @@
  * Add-on-managed paths. Such a commit can't change user code.
  */
 import type { SignersFiles } from "./keys.ts";
-import { isManaged } from "./managed_paths.ts";
+import { isManaged } from "../project/managed_paths.ts";
 import type { Repository } from "./repository.ts";
 
 /** A commit's signature, verified against one allowed-signers file. */

@@ -1,6 +1,6 @@
 /** The record of the last deployed commit, in the Add-on's private data. */
-import { readExistingJsonConfig } from "../sdk_sync/mod.ts";
-import { writeJson } from "./fs.ts";
+import { readExistingJsonConfig } from "../../sdk_sync/mod.ts";
+import { writeJson } from "../system/fs.ts";
 import type { Repository } from "./repository.ts";
 
 /** Keeps the last deployed commit reachable in the Add-on's local repository. */

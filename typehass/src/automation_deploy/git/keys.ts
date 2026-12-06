@@ -2,9 +2,9 @@
  * The Add-on's SSH key, and the git allowed-signers files that signature
  * verification reads.
  */
-import type { Logger } from "../lib/ha_logger.ts";
-import { run } from "./command.ts";
-import { exists } from "./fs.ts";
+import type { Logger } from "../../lib/ha_logger.ts";
+import { run } from "../system/command.ts";
+import { exists } from "../system/fs.ts";
 
 /** git allowed-signers files: the user's allowed keys, and the Add-on's. */
 export type SignersFiles = {

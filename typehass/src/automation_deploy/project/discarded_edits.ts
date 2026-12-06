@@ -2,9 +2,9 @@
  * Files in the Automation project that a deploy replaces although they were
  * changed on Home Assistant, so whoever changed them can be told.
  */
-import { bytesEqual, listFiles } from "./fs.ts";
+import { bytesEqual, listFiles } from "../system/fs.ts";
 import { DENO_JSON, isManaged, mergedDenoJson } from "./managed_paths.ts";
-import type { Repository } from "./repository.ts";
+import type { Repository } from "../git/repository.ts";
 
 /** A file in the Automation project changed on Home Assistant since a deploy. */
 export type DiscardedEdit = {

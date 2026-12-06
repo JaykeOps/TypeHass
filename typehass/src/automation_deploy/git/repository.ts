@@ -4,8 +4,8 @@
  * global or system config, never prompts, and reaches the Automation
  * repository over SSH with the Add-on's own key.
  */
-import { run } from "./command.ts";
-import { exists } from "./fs.ts";
+import { run } from "../system/command.ts";
+import { exists } from "../system/fs.ts";
 
 /** A file in a commit's tree. */
 export type TreeEntry = { mode: string; hash: string; path: string };

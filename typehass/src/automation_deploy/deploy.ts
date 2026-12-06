@@ -6,14 +6,14 @@
  */
 import { errorMessage } from "../addon.ts";
 import type { Logger } from "../lib/ha_logger.ts";
-import type { AddonCommitter } from "./addon_commits.ts";
-import type { DeployedCommitRecord } from "./deployed_commit.ts";
+import type { AddonCommitter } from "./git/addon_commits.ts";
+import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
 import {
   findEditsOnHomeAssistant,
   findFilesReplaced,
-} from "./discarded_edits.ts";
-import { removeIfPresent } from "./fs.ts";
-import type { ManagedSources } from "./managed_paths.ts";
+} from "./project/discarded_edits.ts";
+import { removeIfPresent } from "./system/fs.ts";
+import type { ManagedSources } from "./project/managed_paths.ts";
 import {
   checkFailedMessage,
   discardedEditsMessage,
@@ -21,13 +21,13 @@ import {
   historyRewrittenMessage,
   unsignedCommitMessage,
   unstageableMessage,
-} from "./messages.ts";
-import { mirror } from "./mirror.ts";
-import type { Reporter } from "./reporter.ts";
-import type { Repository } from "./repository.ts";
+} from "./reporting/messages.ts";
+import { mirror } from "./project/mirror.ts";
+import type { Reporter } from "./reporting/reporter.ts";
+import type { Repository } from "./git/repository.ts";
 import { seed } from "./seed.ts";
-import type { Verifier } from "./signatures.ts";
-import { check, stage } from "./staging.ts";
+import type { Verifier } from "./git/signatures.ts";
+import { check, stage } from "./project/staging.ts";
 import type {
   DeployRequest,
   DeployState,

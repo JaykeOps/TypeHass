@@ -6,8 +6,8 @@ import {
   buildTsConfig,
   copySdk,
   mergeTypehassImports,
-} from "../sdk_sync/mod.ts";
-import { exists, removeIfPresent, writeJson } from "./fs.ts";
+} from "../../sdk_sync/mod.ts";
+import { exists, removeIfPresent, writeJson } from "../system/fs.ts";
 
 /** Paths in the Automation project that the Add-on writes and owns. */
 export const MANAGED_PATHS = ["sdk", "tsconfig.json"];

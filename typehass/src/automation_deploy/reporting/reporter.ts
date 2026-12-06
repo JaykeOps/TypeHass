@@ -4,7 +4,7 @@
  * to load stays `load_failed` until a deploy or a successful load replaces it.
  */
 import { loadFailedMessage } from "./messages.ts";
-import type { DeployStateUpdate, HomeAssistantPort } from "./types.ts";
+import type { DeployStateUpdate, HomeAssistantPort } from "../types.ts";
 
 export type Reporter = {
   /**

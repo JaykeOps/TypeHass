@@ -108,3 +108,15 @@ Deno.test("a commit signed with an unlisted classical key is refused as unsigned
   deepStrictEqual(await readTree(fx.projectDir), deployed);
   equal(fx.ha.restarts, 1);
 });
+
+Deno.test("the setup guide shows the command and the detail that a classical key's error gives", async () => {
+  await using fx = await createDeployFixture();
+  const classical = await userKey(fx, "ed25519");
+  await assertRefusedAsClassical(fx, [classical], [classical]);
+  const guide = await Deno.readTextFile(new URL("../../../DOCS.md", import.meta.url));
+
+  const command = fx.ha.lastNotification?.message.match(/^\s*(ssh-keygen .+)$/m)?.[1];
+  equal(command !== undefined && guide.includes(command), true, `the guide shows \`${command}\``);
+  const detail = fx.ha.lastState?.detail?.split(":")[0];
+  equal(detail !== undefined && guide.includes(detail), true, `the guide quotes the detail "${detail}"`);
+});

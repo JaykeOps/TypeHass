@@ -3,11 +3,11 @@
 TypeHass runs your Home Assistant automations, written in TypeScript, in a Deno
 daemon. You write the **Automation project** on your own machine and push it to
 a private git repository, the **Automation repository**. The Add-on polls that
-repository, checks that every new commit is signed by one of your SSH keys,
-type-checks it, and only then deploys it to `/config/typehass` and restarts. In
-the other direction, the Add-on commits the **SDK** and the entity and service
-types generated from your instance into the repository, so `git pull` gives your
-editor full types.
+repository, checks that every new commit is signed by one of your post-quantum
+SSH keys, type-checks it, and only then deploys it to `/config/typehass` and
+restarts. In the other direction, the Add-on commits the **SDK** and the entity
+and service types generated from your instance into the repository, so
+`git pull` gives your editor full types.
 
 The Automation repository is required. Until you configure one, the Add-on runs
 no automations. Files you edit on Home Assistant are overwritten by the next
@@ -26,17 +26,27 @@ deploy.
 The steps use GitHub. GitLab, Gitea and Bitbucket work the same way: they all
 have per-repository deploy keys and branch protection.
 
-### 1. Start the Add-on and copy its public key
+### 1. Start the Add-on and copy its deploy key
 
-Install and start the Add-on. On its first start it generates an SSH key pair in
-its private data directory. Because no repository is configured yet, it runs no
-automations, sets the deploy sensor to `not_configured` and raises a
-notification titled **TypeHass automation deploy** that shows the public key
-(`ssh-ed25519 AAAA... typehass`). The key is also in the Add-on's log.
+Install and start the Add-on. On its first start it generates two SSH keys in
+its private data directory, each with its own job:
 
-The private key never leaves the Add-on. It is used for two things only:
-fetching and pushing to the repository, and signing the Add-on's own commits. It
-can never approve a deploy, even if you list it as an allowed signer.
+- The **transport key** (`ssh-ed25519 AAAA... typehass`) only logs in to the git
+  host, to fetch and push. It signs nothing. This is the key you add to the
+  repository as its deploy key in step 3. It is Ed25519 because git hosts don't
+  accept post-quantum keys for logging in yet.
+- The **signing key** (`ssh-mldsa44-ed25519 AAAA... typehass`) only signs the
+  Add-on's own commits: the seed and the SDK publishes. It needs no setup: you
+  don't add it to the git host or to your options.
+
+Because no repository is configured yet, the Add-on runs no automations, sets
+the deploy sensor to `not_configured` and raises a notification titled
+**TypeHass automation deploy** that shows the transport key. Both public keys
+are also in the Add-on's log; the line to copy is the one that says to add it as
+a deploy key.
+
+The private keys never leave the Add-on. Neither key can ever approve a deploy,
+even if you list it as an allowed signer.
 
 ### 2. Create an empty, private repository
 
@@ -55,28 +65,51 @@ one, or the branch disappears after a deploy, the deploy sensor shows
 GitHub creates a first commit for you, that commit is signed by GitHub, not by
 you, and the Add-on refuses to deploy it (`unsigned_commit`).
 
-### 3. Add the Add-on's key as a deploy key with write access
+### 3. Add the Add-on's transport key as a deploy key with write access
 
 In the repository go to **Settings → Deploy keys → Add deploy key**, paste the
-public key from step 1, and tick **Allow write access**. A deploy key works for
-this one repository only, so the credential stored on Home Assistant can't reach
-your other repositories.
+transport key from step 1 (the `ssh-ed25519` one), and tick **Allow write
+access**. A deploy key works for this one repository only, so the credential
+stored on Home Assistant can't reach your other repositories.
 
 Write access is required: the Add-on pushes the seed commit and later the SDK
 and generated types. With a read-only key the seed push is refused, and the
 deploy sensor shows `fetch_failed` with the `git push` error in its detail.
 
-### 4. Set up SSH commit signing on your machine
+### 4. Set up post-quantum commit signing on your machine
 
-Only commits signed by a key you list in the Add-on's options are deployed. Use
-an SSH key whose private half lives only on your machine (or on a hardware key),
-never on Home Assistant. You need Git 2.34 or newer.
+Only commits signed by a key you list in the Add-on's options are deployed, and
+only post-quantum keys can be listed: composite ML-DSA + Ed25519 keys, of type
+`ssh-mldsa44-ed25519`. A signature by such a key can't be forged unless both
+ML-DSA and Ed25519 are broken, so a break of RSA or elliptic curves can't get
+code deployed in your house. RSA, ECDSA and Ed25519 keys are refused, and so are
+hardware-backed FIDO keys (`sk-ssh-ed25519@openssh.com`,
+`sk-ecdsa-sha2-nistp256@openssh.com`): no security key does ML-DSA yet. There is
+no option to allow them.
 
-Create a key if you don't want to reuse one:
+Keep the key's private half only on your machine, never on Home Assistant.
+
+You need OpenSSH 10.4 or newer to create the key and to sign with it, and Git
+2.34 or newer. Check with `ssh -V`. Two ways to get it:
+
+- The TypeHass repository's dev shell has it. With
+  [Nix](https://nixos.org/download/) installed, run `nix develop` in a clone of
+  the TypeHass repository, or `nix develop github:JaykeOps/TypeHass` from
+  anywhere, and run the commands below in that shell. Git uses the `ssh-keygen`
+  on your `PATH` to sign, so commit from that shell too, or put its OpenSSH
+  first on your `PATH`.
+- Your OS's package manager, if it ships OpenSSH 10.4 or newer. With an older
+  one, creating the key fails with `unknown key type mldsa44-ed25519`.
+
+Create the key:
 
 ```sh
-ssh-keygen -t ed25519 -C "typehass signing" -f ~/.ssh/typehass_signing
+ssh-keygen -t mldsa44-ed25519 -C "typehass signing" -f ~/.ssh/typehass_signing
 ```
+
+Its public key, in `~/.ssh/typehass_signing.pub`, starts with
+`ssh-mldsa44-ed25519` and is one line of about 1,900 characters. Each signature
+adds about 5 KB to a commit.
 
 Tell Git to sign every commit in the repository with it. You configure this in
 the clone in step 7, or globally with `--global`:
@@ -104,22 +137,45 @@ On the Add-on's **Configuration** tab, set:
 - `repository_branch`: the branch to deploy from, `main` by default.
 - `allowed_signers`: one entry per key that may approve a deploy. Paste the
   whole public key line, for example the contents of
-  `~/.ssh/typehass_signing.pub`. The Add-on deploys nothing until at least one
-  is listed.
+  `~/.ssh/typehass_signing.pub`, which starts with `ssh-mldsa44-ed25519`. The
+  Add-on deploys nothing until at least one is listed. Don't list the Add-on's
+  own keys: they never count.
 
 Save and restart the Add-on. On the first connection it trusts and remembers the
 git host's SSH host key.
+
+Only `ssh-mldsa44-ed25519` keys are accepted. Home Assistant refuses to save the
+options if an `allowed_signers` entry is any other kind of key. If one is listed
+anyway, for example in options saved before an update, the Add-on checks again
+when it starts: it runs no automations, sets the deploy sensor to
+`not_configured` with the detail
+`Allowed signers must be post-quantum; these are not: <keys>`, logs an error
+that names the keys, and raises a notification that lists them and shows how to
+create a post-quantum key:
+
+```sh
+ssh-keygen -t mldsa44-ed25519 -C "typehass signing" -f ~/.ssh/typehass_signing
+```
+
+Replace every key it names with a post-quantum key (step 4), sign your commits
+with it, and restart the Add-on. A single classical key is enough to stop
+deploys, even when a post-quantum key is listed next to it.
+
+GitHub and GitLab may not show commits signed with a post-quantum key as
+_Verified_, because they may not support ML-DSA signatures yet. That doesn't
+matter: the Add-on checks every signature itself, and the git host's badge never
+decides what is deployed.
 
 ### 6. Let the Add-on seed the repository
 
 As soon as it starts, the Add-on commits the current contents of
 `/config/typehass` to the empty branch as
 `chore(typehass): seed the Automation repository from Home Assistant`, signed
-with its own key and authored by `TypeHass <typehass@users.noreply.invalid>`.
-The seed holds `sdk/`, `deno.json`, `tsconfig.json` and, if you already had one,
-your Automation project. The deploy sensor shows `ok` with the seed commit as
-`deployed_commit`. Nothing is restarted, because the seed is what is already
-running.
+with its signing key and authored by
+`TypeHass <typehass@users.noreply.invalid>`. The seed holds `sdk/`, `deno.json`,
+`tsconfig.json` and, if you already had one, your Automation project. The deploy
+sensor shows `ok` with the seed commit as `deployed_commit`. Nothing is
+restarted, because the seed is what is already running.
 
 Only the files that Git would commit are seeded: anything that a `.gitignore` in
 `/config/typehass` excludes is left out of the seed, and the next deploy deletes
@@ -153,13 +209,11 @@ Don't enable **Require a pull request before merging**: the Add-on pushes its
 SDK commits straight to the branch.
 
 Don't enable **Require signed commits** either. GitHub accepts a commit under
-that rule only if it shows as _Verified_, and it verifies a signature only when
-the signing key is registered as a signing key on a GitHub account. For the
-Add-on's commits that would mean adding the Add-on's public key as a signing key
-on your own account (**Settings → SSH and GPG keys → New SSH key**, key type
-**Signing Key**), and GitHub also requires the commit's committer email to be a
-verified address on that account. The Add-on commits as
-`typehass@users.noreply.invalid`, so GitHub still won't verify them, and the
+that rule only if it shows as _Verified_, and as step 5 says, it may not verify
+post-quantum signatures at all, yours included. Even where it does, it verifies
+a signature only when the key is registered as a signing key on a GitHub account
+whose verified email is the commit's committer email. The Add-on commits as
+`typehass@users.noreply.invalid`, so GitHub won't verify its commits, and the
 rule would reject the seed and every SDK commit. You don't need the rule: the
 Add-on checks every signature itself, against your `allowed_signers`, and
 GitHub's verification never decides what is deployed.
@@ -200,13 +254,18 @@ of truth. This is a breaking change.
    and lists every file it overwrites or deletes there in the discarded-edits
    notification.
 3. **Update the Add-on.** It now runs no automations until the repository is
-   configured, and shows its public key in a notification.
-4. **Add the deploy key with write access, set up signing, and configure the
-   Add-on** (steps 3 to 5), then restart it.
-5. The Add-on seeds the repository with your current `/config/typehass` and
+   configured, and shows its transport key, the deploy key, in a notification.
+4. **Add the transport key as a deploy key with write access** (step 3).
+5. **Create a post-quantum signing key** with OpenSSH 10.4 or newer
+   (`ssh-keygen -t mldsa44-ed25519`) and set Git up to sign with it (step 4).
+   Only `ssh-mldsa44-ed25519` keys can approve a deploy: an RSA, ECDSA, Ed25519
+   or FIDO key you sign with today can't be listed.
+6. **Configure the Add-on** with the repository and your post-quantum public key
+   (step 5), then restart it.
+7. The Add-on seeds the repository with your current `/config/typehass` and
    records the seed as deployed, so your automations keep running without you
    signing anything.
-6. **Clone the repository and protect the branch** (step 7). From now on, change
+8. **Clone the repository and protect the branch** (step 7). From now on, change
    the Automation project in the repository and push signed commits. Changes
    made on Home Assistant (Samba, SSH, the File Editor) are overwritten by the
    next deploy and listed in the discarded-edits notification.
@@ -317,7 +376,7 @@ attributes are `deployed_commit` (the commit running now), `candidate_commit`
 | State               | Meaning                                                                                                                                                                                 | What to do                                                                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `ok`                | `deployed_commit` is deployed and loaded.                                                                                                                                               | Nothing.                                                                                                                   |
-| `not_configured`    | No `repository_url`, or no `allowed_signers`. No automations run.                                                                                                                       | Follow the setup steps above.                                                                                              |
+| `not_configured`    | No `repository_url`, no `allowed_signers`, or a classical key under `allowed_signers` (`detail` starts with `Allowed signers must be post-quantum`). No automations run.                | Follow the setup steps above. For a classical key, replace it with a post-quantum key (step 4).                            |
 | `fetch_failed`      | The Add-on couldn't fetch the repository, or couldn't push the seed: network, wrong URL, missing or read-only deploy key, a deleted repository, or the configured branch doesn't exist. | Read `detail`. The previous deploy keeps running; the state clears on the next good fetch.                                 |
 | `unsigned_commit`   | A commit since the last deploy isn't signed by an allowed key. `detail` names the commit and the key that signed it, if any.                                                            | Re-sign your commits, or add the key to `allowed_signers`. If you didn't push it, see [Remaining risks](#remaining-risks). |
 | `history_rewritten` | The last deployed commit is no longer in the branch's history (force-push, or reset to an older commit).                                                                                | If you did it, [accept the rewrite](#accepting-a-history-rewrite).                                                         |
@@ -337,21 +396,22 @@ change of state.
 
 ## Options
 
-| Option                  | Default | Description                                        |
-| ----------------------- | ------- | -------------------------------------------------- |
-| `repository_url`        |         | SSH URL of the Automation repository.              |
-| `repository_branch`     | `main`  | The branch to deploy from and publish the SDK to.  |
-| `allowed_signers`       | `[]`    | SSH public keys whose signatures approve a deploy. |
-| `poll_interval_seconds` | `60`    | How often to fetch the repository. At least 10.    |
+| Option                  | Default | Description                                                                             |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------- |
+| `repository_url`        |         | SSH URL of the Automation repository.                                                   |
+| `repository_branch`     | `main`  | The branch to deploy from and publish the SDK to.                                       |
+| `allowed_signers`       | `[]`    | Post-quantum SSH public keys (`ssh-mldsa44-ed25519`) whose signatures approve a deploy. |
+| `poll_interval_seconds` | `60`    | How often to fetch the repository. At least 10.                                         |
 
 ## Remaining risks
 
 Signatures mean a stolen git-host account, a stolen deploy key or a leaked Home
 Assistant backup can't get code running in your house. Some risks remain:
 
-- **Home Assistant backups contain the deploy key.** The Add-on's private data,
-  including its SSH key, is part of every Home Assistant backup. Someone with a
-  backup can push to the repository. They can't deploy, but:
+- **Home Assistant backups contain the Add-on's keys.** The Add-on's private
+  data, including its transport key and its signing key, is part of every Home
+  Assistant backup. Someone with a backup can push to the repository. They can't
+  deploy, but:
   - They can **stall deploys** by pushing commits the Add-on refuses: the sensor
     shows `unsigned_commit` for a commit you didn't make. Every commit since the
     last deploy must be signed, so to recover you remove their commits:
@@ -359,11 +419,11 @@ Assistant backup can't get code running in your house. Some risks remain:
     `deployed_commit` and force-push, and turn the rule back on. (If you reset
     to an older commit than that, also
     [accept the rewrite](#accepting-a-history-rewrite).) Then replace the
-    Add-on's key: uninstall and reinstall the Add-on, which generates a new key,
-    and swap the deploy key for the new public key.
-  - They can **poison `sdk/`** with commits signed by the Add-on's key. The
-    Add-on never runs the repository's `sdk/`, but your machine does if you run
-    or test your automations locally. Look at commits authored by `TypeHass`
+    Add-on's keys: uninstall and reinstall the Add-on, which generates new ones,
+    and swap the deploy key for the new transport key.
+  - They can **poison `sdk/`** with commits signed by the Add-on's signing key.
+    The Add-on never runs the repository's `sdk/`, but your machine does if you
+    run or test your automations locally. Look at commits authored by `TypeHass`
     before you run code from the repository on your machine. Branch protection
     that forbids force pushes and deletion stops them from destroying your
     history.
@@ -371,7 +431,7 @@ Assistant backup can't get code running in your house. Some risks remain:
   process, with all of its permissions and its Supervisor token. Those
   permissions include running `deno` (`--allow-run=deno`), which effectively
   grants everything: a commit can start an unrestricted `deno` subprocess, and
-  it can read the Add-on's private data in `/data`, including the SSH key.
+  it can read the Add-on's private data in `/data`, including its SSH keys.
   Signing a commit, or a dependency it pins, is trusting it with your house.
 - **The repository must stay private.** The generated types list every entity in
   your house.

@@ -10,6 +10,7 @@ import { errorMessage } from "../addon.ts";
 import { createLogger, type Logger } from "../lib/ha_logger.ts";
 import {
   buildTsConfig,
+  copySdk,
   mergeTypehassImports,
   readExistingJsonConfig,
 } from "../sdk_sync/mod.ts";
@@ -407,7 +408,7 @@ export function createAutomationDeploy(
         ignoreNotFound,
       );
     }
-    await copyFiles(config.sdkSourceDir, `${dir}/sdk`);
+    await copySdk(config.sdkSourceDir, `${dir}/sdk`);
     if (await exists(config.generatedTypesFile)) {
       await Deno.mkdir(`${dir}/sdk/generated`, { recursive: true });
       await Deno.copyFile(

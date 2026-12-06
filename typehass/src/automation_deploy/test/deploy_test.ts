@@ -75,6 +75,41 @@ Deno.test("a commit signed by an allowed key is deployed", async () => {
   equal(fx.ha.restarts, 1);
 });
 
+Deno.test("the SDK's own tests are not deployed with it", async () => {
+  await using fx = await createDeployFixture();
+  equal(
+    sdkTestFiles(prefixed("sdk/", await readTree(SDK_SOURCE_DIR))).length > 0,
+    true,
+    "the SDK source should have tests for this test to mean anything",
+  );
+  await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.user },
+  );
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  equal(fx.ha.lastState?.state, "ok");
+  deepStrictEqual(
+    sdkTestFiles(Object.keys(await readTree(fx.projectDir))),
+    [],
+  );
+});
+
+/** Paths under sdk/ that are test code: a test/ folder or a `*_test.ts`. */
+function sdkTestFiles(paths: string[] | Files): string[] {
+  const list = Array.isArray(paths) ? paths : Object.keys(paths);
+  return list.filter((path) =>
+    /^sdk\/(.+\/)?(test\/|[^/]*_test\.ts$)/.test(path)
+  );
+}
+
+function prefixed(prefix: string, files: Files): Files {
+  return Object.fromEntries(
+    Object.entries(files).map(([path, content]) => [prefix + path, content]),
+  );
+}
+
 Deno.test("a file deleted in the repository is deleted on Home Assistant", async () => {
   await using fx = await createDeployFixture();
   const deploy = createAutomationDeploy(fx.config, fx.ha);

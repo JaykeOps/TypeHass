@@ -2,10 +2,10 @@
  * The Add-on's own commits: built from files on disk, signed with the
  * Add-on's key as TypeHass, and pushed without ever losing a race.
  */
-import { errorMessage } from "../addon.ts";
-import type { Logger } from "../lib/ha_logger.ts";
-import { run } from "./command.ts";
-import { exists, ignoreNotFound } from "./fs.ts";
+import { errorMessage } from "../../addon.ts";
+import type { Logger } from "../../lib/ha_logger.ts";
+import { run } from "../system/command.ts";
+import { exists, ignoreNotFound } from "../system/fs.ts";
 import type { Repository } from "./repository.ts";
 
 /** The author and committer of the Add-on's own commits. */

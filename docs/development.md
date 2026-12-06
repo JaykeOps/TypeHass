@@ -44,10 +44,18 @@ docker run --rm --entrypoint deno typehass:dev --version
 ## Run the PR check
 
 Every PR into `master` runs the `check` Dagger function (`.dagger/`). It runs
-`deno check`, `deno lint` and `deno test` on the Add-on source and builds the
-image for linux/amd64 and linux/arm64 with `BUILD_VERSION=dev`, without
-pushing. Run the same thing locally from the repository root:
+`deno check`, `deno fmt --check`, `deno lint` and `deno test` on the Add-on
+source and builds the image for linux/amd64 and linux/arm64 with
+`BUILD_VERSION=dev`, without pushing. Run the same thing locally from the
+repository root:
 
 ```sh
 dagger call check --source=.
+```
+
+Every PR also lints each of its commit messages with commitlint. Check yours
+before pushing:
+
+```sh
+dagger call lint-commits --from=origin/master
 ```

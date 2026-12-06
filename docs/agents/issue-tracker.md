@@ -18,6 +18,14 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
+## Pull requests into `master`
+
+- **Merging releases.** Every push to `master` plans and publishes a **Release** (`.github/workflows/release.yaml`, ADR 0001). A PR that must not ship yet stays a draft.
+- **Rebase merges only, with linear history.** `master` accepts no merge commits and no squash merges, so every commit on a PR branch lands on `master` as it is.
+- **Every commit is linted.** commitlint checks each commit in the PR. Run `dagger call lint-commits --from=origin/master` before pushing.
+
+So an **integration branch** stays linear: rebase each ticket branch onto it instead of merging, and give each commit a Conventional Commits message.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

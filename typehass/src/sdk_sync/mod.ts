@@ -23,7 +23,10 @@ async function ensureDir(path: string): Promise<void> {
   await Deno.mkdir(path, { recursive: true });
 }
 
-async function copyDirectory(sourceDir: string, targetDir: string): Promise<void> {
+async function copyDirectory(
+  sourceDir: string,
+  targetDir: string,
+): Promise<void> {
   await ensureDir(targetDir);
 
   for await (const entry of Deno.readDir(sourceDir)) {
@@ -94,18 +97,16 @@ async function writeDenoConfig(
 
 async function writeTsConfig(): Promise<void> {
   const existingConfig = await readExistingJsonConfig(TSCONFIG_FILE);
-  const existingCompilerOptions =
-    existingConfig.compilerOptions &&
+  const existingCompilerOptions = existingConfig.compilerOptions &&
       typeof existingConfig.compilerOptions === "object" &&
       !Array.isArray(existingConfig.compilerOptions)
-      ? existingConfig.compilerOptions as Record<string, unknown>
-      : {};
-  const existingPaths =
-    existingCompilerOptions.paths &&
+    ? existingConfig.compilerOptions as Record<string, unknown>
+    : {};
+  const existingPaths = existingCompilerOptions.paths &&
       typeof existingCompilerOptions.paths === "object" &&
       !Array.isArray(existingCompilerOptions.paths)
-      ? existingCompilerOptions.paths as Record<string, unknown>
-      : {};
+    ? existingCompilerOptions.paths as Record<string, unknown>
+    : {};
 
   const config = {
     ...existingConfig,

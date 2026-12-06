@@ -30,7 +30,7 @@ export type {
 } from "./ha_types.ts";
 
 export { HomeAssistantWs, type StateChangedEvent } from "./ha_ws.ts";
-export { type Logger, createLogger } from "./ha_logger.ts";
+export { createLogger, type Logger } from "./ha_logger.ts";
 export {
   filterEntitiesContaining,
   filterEntitiesStartingWith,

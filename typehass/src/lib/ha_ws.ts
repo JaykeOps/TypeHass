@@ -214,11 +214,14 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
     serviceData: Record<string, unknown>,
   ) {
     if (!this.isConnected || !this.ws) {
-      this.options.logger.warn("Cannot call service while WebSocket is closed", {
-        domain,
-        service,
-        entityId: serviceData.entity_id,
-      });
+      this.options.logger.warn(
+        "Cannot call service while WebSocket is closed",
+        {
+          domain,
+          service,
+          entityId: serviceData.entity_id,
+        },
+      );
 
       return;
     }

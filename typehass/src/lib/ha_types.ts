@@ -9,9 +9,11 @@ export type HassState<TEntityId extends EntityId = EntityId> = {
   last_updated: string;
 };
 
-export type HassEntities<TEntityId extends EntityId = EntityId> = Partial<{
-  [E in TEntityId]: HassState<E>;
-}>;
+export type HassEntities<TEntityId extends EntityId = EntityId> = Partial<
+  {
+    [E in TEntityId]: HassState<E>;
+  }
+>;
 
 export type EntityIdOf<THassEntities> = Extract<keyof THassEntities, string>;
 
@@ -36,7 +38,10 @@ export type FilterHassEntitiesStartingWith<
 export type FilterHassEntitiesContaining<
   THassEntities,
   Substring extends string,
-> = FilterHassEntitiesByPattern<THassEntities, `${string}${Substring}${string}`>;
+> = FilterHassEntitiesByPattern<
+  THassEntities,
+  `${string}${Substring}${string}`
+>;
 
 export type EntityIdContaining<
   TEntityId extends string,
@@ -50,14 +55,16 @@ export type EntityIdInDomain<
 
 export type InputSelectEntityId<TEntityId extends string = string> =
   EntityIdInDomain<TEntityId, "input_select">;
-export type SensorEntityId<TEntityId extends string = string> = EntityIdInDomain<
-  TEntityId,
-  "sensor"
->;
-export type NotifyEntityId<TEntityId extends string = string> = EntityIdInDomain<
-  TEntityId,
-  "notify"
->;
+export type SensorEntityId<TEntityId extends string = string> =
+  EntityIdInDomain<
+    TEntityId,
+    "sensor"
+  >;
+export type NotifyEntityId<TEntityId extends string = string> =
+  EntityIdInDomain<
+    TEntityId,
+    "notify"
+  >;
 
 export type ServiceIdInDomain<
   TServiceId extends string,

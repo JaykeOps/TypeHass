@@ -4,14 +4,7 @@
  * The `check` function is what every PR into master must pass: it proves the
  * Add-on is releasable without publishing anything.
  */
-import {
-  argument,
-  dag,
-  Directory,
-  func,
-  object,
-  Platform,
-} from "@dagger.io/dagger";
+import { argument, dag, Directory, func, object, Platform } from "@dagger.io/dagger";
 import { parse } from "yaml";
 
 const DENO_IMAGE = "denoland/deno:alpine-2.7.14";
@@ -55,9 +48,7 @@ export class Typehass {
       ...platforms.map((platform) => this.build(addon, platform, version)),
     ]);
 
-    return `check passed: deno check, fmt, lint, test; built ${
-      platforms.join(", ")
-    } (BUILD_VERSION=${version})`;
+    return `check passed: deno check, fmt, lint, test; built ${platforms.join(", ")} (BUILD_VERSION=${version})`;
   }
 
   /**

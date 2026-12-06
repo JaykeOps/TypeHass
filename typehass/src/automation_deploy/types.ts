@@ -69,7 +69,10 @@ export type AutomationDeployConfig = {
    */
   repositoryUrl?: string;
   branch: string;
-  /** SSH public key lines (`ssh-ed25519 AAAA... comment`). */
+  /**
+   * SSH public key lines (`ssh-mldsa44-ed25519 AAAA... comment`). They must
+   * all be post-quantum: one Classical key leaves the module not configured.
+   */
   allowedSigners: string[];
   pollIntervalSeconds: number;
   /** The Automation project on Home Assistant, e.g. `/config/typehass`. */
@@ -105,8 +108,8 @@ export type AutomationDeployConfig = {
 
 export interface AutomationDeploy {
   /**
-   * Whether a repository and at least one allowed signer are configured.
-   * When false, no automations may run.
+   * Whether a repository and at least one allowed signer are configured, and
+   * no Classical key is listed. When false, no automations may run.
    */
   readonly configured: boolean;
   /**

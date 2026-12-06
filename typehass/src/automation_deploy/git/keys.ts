@@ -75,6 +75,26 @@ export async function readPublicKey(keyFile: string): Promise<string> {
   return (await Deno.readTextFile(`${keyFile}.pub`)).trim();
 }
 
+/**
+ * The SSH key types that may be Allowed signers: composite ML-DSA keys, which
+ * stay unforgeable if RSA and elliptic curves are broken (ADR 0002). Add a
+ * type deliberately, with a test, when OpenSSH ships one.
+ */
+export const POST_QUANTUM_KEY_TYPES: readonly string[] = ["ssh-mldsa44-ed25519"];
+
+/** The `ssh-keygen` command that creates a key an Allowed signer may use. */
+export const CREATE_POST_QUANTUM_KEY = "ssh-keygen -t mldsa44-ed25519";
+
+/** The listed keys that are Classical keys, as listed. Blank entries are ignored. */
+export function classicalKeysIn(allowedSigners: string[]): string[] {
+  return allowedSigners
+    .map((line) => line.trim())
+    .filter((line) => {
+      const key = keyOf(line);
+      return key !== undefined && !POST_QUANTUM_KEY_TYPES.includes(key.split(" ")[0]);
+    });
+}
+
 /** `<type> <base64>` of a public key line, without the comment. */
 export function keyOf(publicKey: string): string | undefined {
   const [type, base64] = publicKey.trim().split(/\s+/);

@@ -399,7 +399,7 @@ Deno.test("the Add-on transport key is never accepted as an allowed signer, even
     ...fx.config,
     allowedSigners: [fx.user.publicKey, fx.addonTransport.publicKey],
   };
-  const tip = await fx.repository.commitAndPush(
+  await fx.repository.commitAndPush(
     { "main.ts": VALID_ENTRYPOINT },
     { signWith: fx.addonTransport },
   );
@@ -408,8 +408,9 @@ Deno.test("the Add-on transport key is never accepted as an allowed signer, even
 
   deepStrictEqual(await readTree(fx.projectDir), {});
   equal(fx.ha.restarts, 0);
-  equal(fx.ha.lastState?.state, "unsigned_commit");
-  match(fx.ha.lastNotification?.message ?? "", new RegExp(tip));
+  // It is an Ed25519 key, so listing it is a Classical key error.
+  equal(fx.ha.lastState?.state, "not_configured");
+  match(fx.ha.lastState?.detail ?? "", /post-quantum/);
 });
 
 Deno.test("a signed commit that fails deno check is refused with check_failed", async () => {

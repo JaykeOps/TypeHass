@@ -25,8 +25,16 @@ import { createLogger } from "../lib/ha_logger.ts";
 import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
-import { ensureKeys, keyOf, readPublicKey, signersFilesIn, writeSignersFiles } from "./git/keys.ts";
-import { notConfiguredMessage } from "./reporting/messages.ts";
+import {
+  classicalKeysIn,
+  CREATE_POST_QUANTUM_KEY,
+  ensureKeys,
+  keyOf,
+  readPublicKey,
+  signersFilesIn,
+  writeSignersFiles,
+} from "./git/keys.ts";
+import { classicalSignersMessage, notConfiguredMessage } from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
 import { createReporter } from "./reporting/reporter.ts";
 import { openRepository } from "./git/repository.ts";
@@ -56,7 +64,10 @@ export function createAutomationDeploy(
 ): AutomationDeploy {
   const logger = config.logger ?? createLogger("automation-deploy");
   const repositoryUrl = config.repositoryUrl?.trim() || undefined;
+  // A Classical key in the list is a configuration error (ADR 0002).
+  const classicalKeys = classicalKeysIn(config.allowedSigners);
   const configured = repositoryUrl !== undefined &&
+    classicalKeys.length === 0 &&
     config.allowedSigners.some((key) => keyOf(key) !== undefined);
 
   const repository = openRepository({
@@ -108,6 +119,20 @@ export function createAutomationDeploy(
   async function reportNotConfigured(): Promise<void> {
     await prepare();
     const publicKey = await readPublicKey(config.transportKeyFile);
+    if (classicalKeys.length > 0) {
+      logger.error(
+        `Allowed signers must be post-quantum; no automations run. Replace these Classical keys under allowed_signers with a key made by \`${CREATE_POST_QUANTUM_KEY}\`: ${
+          classicalKeys.join(", ")
+        }`,
+      );
+      return await reporter.report(
+        {
+          state: "not_configured",
+          detail: `Allowed signers must be post-quantum; these are not: ${classicalKeys.join(", ")}.`,
+        },
+        classicalSignersMessage({ keys: classicalKeys, createKey: CREATE_POST_QUANTUM_KEY, publicKey }),
+      );
+    }
     const missing = repositoryUrl === undefined
       ? "No Automation repository is configured"
       : "No allowed signers are listed";

@@ -24,9 +24,7 @@ export function openDeployedCommitRecord(
   return {
     async read() {
       const state = await readExistingJsonConfig(stateFile);
-      return typeof state.deployedCommit === "string"
-        ? state.deployedCommit
-        : undefined;
+      return typeof state.deployedCommit === "string" ? state.deployedCommit : undefined;
     },
     async record(commit) {
       await repository.setRef(DEPLOYED_REF, commit);

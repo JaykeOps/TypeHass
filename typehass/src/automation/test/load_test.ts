@@ -8,9 +8,7 @@ Deno.test("keepAlive keeps a process with nothing else to do running", async () 
     const script = `${dir}/idle.ts`;
     await Deno.writeTextFile(
       script,
-      `import { keepAlive } from ${
-        JSON.stringify(new URL("../mod.ts", import.meta.url).href)
-      };\nawait keepAlive();\n`,
+      `import { keepAlive } from ${JSON.stringify(new URL("../mod.ts", import.meta.url).href)};\nawait keepAlive();\n`,
     );
     const child = new Deno.Command(Deno.execPath(), {
       args: ["run", "--no-lock", script],

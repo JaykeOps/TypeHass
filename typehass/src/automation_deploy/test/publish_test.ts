@@ -1,16 +1,9 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
-import {
-  createDeployFixture,
-  type DeployFixture,
-  GENERATED_TYPES,
-  readTree,
-  VALID_ENTRYPOINT,
-} from "./fixtures.ts";
+import { createDeployFixture, type DeployFixture, GENERATED_TYPES, readTree, VALID_ENTRYPOINT } from "./fixtures.ts";
 
 /** Generated types after an entity was added in Home Assistant. */
-const NEW_GENERATED_TYPES =
-  `export const ENTITY_IDS = ["light.kitchen", "light.porch"] as const;
+const NEW_GENERATED_TYPES = `export const ENTITY_IDS = ["light.kitchen", "light.porch"] as const;
 export type EntityId = typeof ENTITY_IDS[number];
 
 export const SERVICE_IDS = ["light.turn_on"] as const;
@@ -30,9 +23,7 @@ async function pullUserClone(fx: DeployFixture): Promise<void> {
 
 /** Paths in `paths` that aren't Add-on-managed. */
 function unmanaged(paths: string[]): string[] {
-  return paths.filter((path) =>
-    !path.startsWith("sdk/") && path !== "tsconfig.json"
-  );
+  return paths.filter((path) => !path.startsWith("sdk/") && path !== "tsconfig.json");
 }
 
 Deno.test("at startup, changed types are published as one Add-on-signed commit that touches only managed paths", async () => {

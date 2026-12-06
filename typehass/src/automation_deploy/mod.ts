@@ -25,13 +25,7 @@ import { createLogger } from "../lib/ha_logger.ts";
 import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
-import {
-  ensureKey,
-  keyOf,
-  readPublicKey,
-  signersFilesIn,
-  writeSignersFiles,
-} from "./git/keys.ts";
+import { ensureKey, keyOf, readPublicKey, signersFilesIn, writeSignersFiles } from "./git/keys.ts";
 import { notConfiguredMessage } from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
 import { createReporter } from "./reporting/reporter.ts";
@@ -164,9 +158,7 @@ export function createAutomationDeploy(
 
   /** Log a failed background deploy; nothing else would see it. */
   function logFailure(deploy: Promise<void>): Promise<void> {
-    return deploy.catch((error) =>
-      logger.error("Automation deploy failed", errorMessage(error))
-    );
+    return deploy.catch((error) => logger.error("Automation deploy failed", errorMessage(error)));
   }
 
   function poll(): Promise<void> {
@@ -210,9 +202,7 @@ export function createAutomationDeploy(
             logger.info("Deploy requested from Home Assistant");
             return logFailure(deployNow(toDeployRequest(eventData)));
           });
-          config.onTypesRegenerated?.(() =>
-            timer === undefined ? Promise.resolve() : publish()
-          );
+          config.onTypesRegenerated?.(() => timer === undefined ? Promise.resolve() : publish());
         }
         timer = setInterval(poll, config.pollIntervalSeconds * 1000);
       }
@@ -233,10 +223,6 @@ export function createAutomationDeploy(
  * `true` accepts a history rewrite; anything else is ignored.
  */
 function toDeployRequest(eventData: unknown): DeployRequest {
-  const data = typeof eventData === "object" && eventData !== null
-    ? eventData as Record<string, unknown>
-    : {};
-  return data.accept_history_rewrite === true
-    ? { acceptHistoryRewrite: true }
-    : {};
+  const data = typeof eventData === "object" && eventData !== null ? eventData as Record<string, unknown> : {};
+  return data.accept_history_rewrite === true ? { acceptHistoryRewrite: true } : {};
 }

@@ -28,9 +28,7 @@ async function ensureDir(path: string): Promise<void> {
 
 /** The SDK's own tests: a `test/` folder or a `*_test.ts` file. */
 function isSdkTest(entry: Deno.DirEntry): boolean {
-  return entry.isDirectory
-    ? entry.name === "test"
-    : entry.name.endsWith("_test.ts");
+  return entry.isDirectory ? entry.name === "test" : entry.name.endsWith("_test.ts");
 }
 
 /**
@@ -95,11 +93,10 @@ export async function readExistingJsonConfig(
 export function mergeTypehassImports(
   config: Record<string, unknown>,
 ): Record<string, unknown> {
-  const existingImports =
-    config.imports && typeof config.imports === "object" &&
+  const existingImports = config.imports && typeof config.imports === "object" &&
       !Array.isArray(config.imports)
-      ? config.imports as Record<string, unknown>
-      : {};
+    ? config.imports as Record<string, unknown>
+    : {};
 
   return {
     ...config,
@@ -145,8 +142,7 @@ export function buildTsConfig(
       module: existingCompilerOptions.module ?? "ESNext",
       moduleResolution: existingCompilerOptions.moduleResolution ?? "Bundler",
       noEmit: existingCompilerOptions.noEmit ?? true,
-      allowImportingTsExtensions:
-        existingCompilerOptions.allowImportingTsExtensions ?? true,
+      allowImportingTsExtensions: existingCompilerOptions.allowImportingTsExtensions ?? true,
       baseUrl: existingCompilerOptions.baseUrl ?? ".",
       lib: existingCompilerOptions.lib ?? ["ES2023", "DOM", "DOM.Iterable"],
       paths: {

@@ -30,8 +30,7 @@ export async function seed(options: {
         ? committer.commit({
           parent: undefined,
           sourceDir: options.projectDir,
-          message:
-            "chore(typehass): seed the Automation repository from Home Assistant",
+          message: "chore(typehass): seed the Automation repository from Home Assistant",
         })
         : Promise.resolve(undefined),
   );

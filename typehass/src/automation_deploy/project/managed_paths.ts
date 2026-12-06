@@ -2,11 +2,7 @@
  * The paths in the Automation project that the Add-on writes and owns, and
  * the `deno.json` it merges its imports into.
  */
-import {
-  buildTsConfig,
-  copySdk,
-  mergeTypehassImports,
-} from "../../sdk_sync/mod.ts";
+import { buildTsConfig, copySdk, mergeTypehassImports } from "../../sdk_sync/mod.ts";
 import { exists, removeIfPresent, writeJson } from "../system/fs.ts";
 
 /** Paths in the Automation project that the Add-on writes and owns. */
@@ -15,9 +11,7 @@ export const DENO_JSON = "deno.json";
 
 /** Whether `path`, relative to the Automation project, is Add-on-managed. */
 export function isManaged(path: string): boolean {
-  return MANAGED_PATHS.some((managed) =>
-    path === managed || path.startsWith(`${managed}/`)
-  );
+  return MANAGED_PATHS.some((managed) => path === managed || path.startsWith(`${managed}/`));
 }
 
 /** Where the Add-on's own versions of the managed paths come from. */

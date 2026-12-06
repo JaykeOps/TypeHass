@@ -4,12 +4,7 @@
  * Automation project.
  */
 import { removeIfPresent } from "../system/fs.ts";
-import {
-  DENO_JSON,
-  type ManagedSources,
-  mergedDenoJson,
-  writeManagedPaths,
-} from "./managed_paths.ts";
+import { DENO_JSON, type ManagedSources, mergedDenoJson, writeManagedPaths } from "./managed_paths.ts";
 import type { Repository } from "../git/repository.ts";
 
 /** The Automation project's entrypoint, relative to it. */

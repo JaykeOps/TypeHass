@@ -59,9 +59,7 @@ class FakeHomeAssistantSocket extends EventTarget {
   }
 
   subscriptions(eventType: string): Message[] {
-    return this.sent.filter((message) =>
-      message.type === "subscribe_events" && message.event_type === eventType
-    );
+    return this.sent.filter((message) => message.type === "subscribe_events" && message.event_type === eventType);
   }
 }
 

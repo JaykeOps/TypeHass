@@ -89,9 +89,7 @@ export function openRepository(options: {
 
   async function listBranches(url: string): Promise<string[]> {
     const heads = await git("ls-remote", "--heads", url);
-    return heads.split("\n").filter(Boolean).map((line) =>
-      splitOnce(line, "\t")[1].replace(/^refs\/heads\//, "")
-    );
+    return heads.split("\n").filter(Boolean).map((line) => splitOnce(line, "\t")[1].replace(/^refs\/heads\//, ""));
   }
 
   async function fetchTip(url: string): Promise<string> {
@@ -117,9 +115,7 @@ export function openRepository(options: {
     listBranches,
     fetchTip,
     async fetchTipIfPresent(url) {
-      return (await listBranches(url)).includes(options.branch)
-        ? await fetchTip(url)
-        : undefined;
+      return (await listBranches(url)).includes(options.branch) ? await fetchTip(url) : undefined;
     },
     async push(url, commit) {
       await git("push", "-q", url, `${commit}:refs/heads/${options.branch}`);
@@ -128,8 +124,7 @@ export function openRepository(options: {
       await git("update-ref", ref, commit);
     },
     hasCommit: (sha) => succeeds("cat-file", "-e", `${sha}^{commit}`),
-    isAncestor: (ancestor, commit) =>
-      succeeds("merge-base", "--is-ancestor", ancestor, commit),
+    isAncestor: (ancestor, commit) => succeeds("merge-base", "--is-ancestor", ancestor, commit),
     async commitsBetween(from, to) {
       return (await git("rev-list", `${from}..${to}`)).split("\n")
         .filter(Boolean);

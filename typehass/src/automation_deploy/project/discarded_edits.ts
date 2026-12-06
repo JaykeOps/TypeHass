@@ -34,9 +34,7 @@ export async function findEditsOnHomeAssistant(
     if (mode === "100644" || mode === "100755") expected.set(path, hash);
   }
 
-  const actualPaths = (await listFiles(projectDir)).filter((path) =>
-    !isManaged(path) && path !== DENO_JSON
-  );
+  const actualPaths = (await listFiles(projectDir)).filter((path) => !isManaged(path) && path !== DENO_JSON);
   const actualHashes = await repository.hashFiles(
     actualPaths.map((path) => `${projectDir}/${path}`),
   );

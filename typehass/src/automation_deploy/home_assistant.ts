@@ -7,11 +7,7 @@
 import { errorMessage } from "../addon.ts";
 import type { Logger } from "../lib/ha_logger.ts";
 import type { HomeAssistantWs } from "../lib/ha_ws.ts";
-import type {
-  DeployNotification,
-  DeployStateUpdate,
-  HomeAssistantPort,
-} from "./mod.ts";
+import type { DeployNotification, DeployStateUpdate, HomeAssistantPort } from "./mod.ts";
 
 const SUPERVISOR_URL = "http://supervisor";
 const CORE_API_URL = `${SUPERVISOR_URL}/core/api`;
@@ -19,8 +15,7 @@ const SENSOR_ENTITY_ID = "sensor.typehass_automation_deploy";
 const NOTIFICATION_ID = "typehass_automation_deploy";
 const NOTIFICATION_TITLE = "TypeHass automation deploy";
 const DISCARDED_EDITS_NOTIFICATION_ID = "typehass_discarded_edits";
-const DISCARDED_EDITS_NOTIFICATION_TITLE =
-  "TypeHass discarded edits made on Home Assistant";
+const DISCARDED_EDITS_NOTIFICATION_TITLE = "TypeHass discarded edits made on Home Assistant";
 /** Fired from Developer Tools, a script or an automation to deploy now. */
 const DEPLOY_EVENT = "typehass_deploy";
 

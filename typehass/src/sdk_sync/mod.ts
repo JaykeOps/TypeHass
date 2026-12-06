@@ -26,18 +26,33 @@ async function ensureDir(path: string): Promise<void> {
   await Deno.mkdir(path, { recursive: true });
 }
 
-async function copyDirectory(
+/** The SDK's own tests: a `test/` folder or a `*_test.ts` file. */
+function isSdkTest(entry: Deno.DirEntry): boolean {
+  return entry.isDirectory
+    ? entry.name === "test"
+    : entry.name.endsWith("_test.ts");
+}
+
+/**
+ * Copy the SDK from `sourceDir` into `targetDir`, leaving out its own tests,
+ * so they never reach the Automation project or the Automation repository.
+ */
+export async function copySdk(
   sourceDir: string,
   targetDir: string,
 ): Promise<void> {
   await ensureDir(targetDir);
 
   for await (const entry of Deno.readDir(sourceDir)) {
+    if (isSdkTest(entry)) {
+      continue;
+    }
+
     const sourcePath = `${sourceDir}/${entry.name}`;
     const targetPath = `${targetDir}/${entry.name}`;
 
     if (entry.isDirectory) {
-      await copyDirectory(sourcePath, targetPath);
+      await copySdk(sourcePath, targetPath);
       continue;
     }
 
@@ -190,7 +205,7 @@ export type HassEntities = Partial<{
 }
 
 export async function runSdkSyncDaemon(): Promise<void> {
-  await copyDirectory(SDK_SOURCE_DIR, SDK_TARGET_DIR);
+  await copySdk(SDK_SOURCE_DIR, SDK_TARGET_DIR);
   await ensureGeneratedFallback();
   await writeDenoConfig(DENO_CONFIG_FILE);
   await writeTsConfig();

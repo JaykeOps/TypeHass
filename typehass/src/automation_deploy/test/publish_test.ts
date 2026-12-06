@@ -57,6 +57,11 @@ Deno.test("at startup, changed types are published as one Add-on-signed commit t
   deepStrictEqual(unmanaged(paths), []);
   equal(paths.includes("sdk/generated/mod.ts"), true);
   equal(paths.includes("tsconfig.json"), true);
+  deepStrictEqual(
+    paths.filter((path) => /^sdk\/(.+\/)?(test\/|[^/]*_test\.ts$)/.test(path)),
+    [],
+    "the SDK's own tests must not be published",
+  );
 });
 
 Deno.test("types regenerated while started are published, and not once stopped", async () => {

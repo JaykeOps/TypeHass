@@ -118,30 +118,27 @@ export function createAutomationDeploy(
 
   async function reportNotConfigured(): Promise<void> {
     await prepare();
-    const publicKey = await readPublicKey(config.transportKeyFile);
+    const transportKey = await readPublicKey(config.transportKeyFile);
     if (classicalKeys.length > 0) {
+      const mustBePostQuantum = "Allowed signers must be post-quantum";
+      const keys = classicalKeys.join(", ");
       logger.error(
-        `Allowed signers must be post-quantum; no automations run. Replace these Classical keys under allowed_signers with a key made by \`${CREATE_POST_QUANTUM_KEY}\`: ${
-          classicalKeys.join(", ")
-        }`,
+        `${mustBePostQuantum}; no automations run. Replace these Classical keys under allowed_signers with a key made by \`${CREATE_POST_QUANTUM_KEY}\`: ${keys}`,
       );
       return await reporter.report(
-        {
-          state: "not_configured",
-          detail: `Allowed signers must be post-quantum; these are not: ${classicalKeys.join(", ")}.`,
-        },
-        classicalSignersMessage({ keys: classicalKeys, createKey: CREATE_POST_QUANTUM_KEY, publicKey }),
+        { state: "not_configured", detail: `${mustBePostQuantum}; these are not: ${keys}.` },
+        classicalSignersMessage({ keys: classicalKeys, transportKey }),
       );
     }
     const missing = repositoryUrl === undefined
       ? "No Automation repository is configured"
       : "No allowed signers are listed";
     logger.warn(
-      `${missing}; no automations run. List a post-quantum signing key (ssh-mldsa44-ed25519, made by \`${CREATE_POST_QUANTUM_KEY}\`) under allowed_signers, and add this public key to the Automation repository as a deploy key with write access: ${publicKey}`,
+      `${missing}; no automations run. List a post-quantum signing key (ssh-mldsa44-ed25519, made by \`${CREATE_POST_QUANTUM_KEY}\`) under allowed_signers, and add this public key to the Automation repository as a deploy key with write access: ${transportKey}`,
     );
     await reporter.report(
       { state: "not_configured", detail: `${missing}.` },
-      notConfiguredMessage(missing, publicKey),
+      notConfiguredMessage(missing, transportKey),
     );
   }
 

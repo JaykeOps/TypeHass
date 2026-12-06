@@ -54,8 +54,11 @@ export type SshKey = {
   publicKey: string;
 };
 
-/** An `ssh-keygen -t` key type. */
-export type SshKeyType = "ed25519" | "mldsa44-ed25519";
+/**
+ * An `ssh-keygen -t` key type: the post-quantum composite one that may be an
+ * Allowed signer, and the classical ones that may not.
+ */
+export type SshKeyType = "mldsa44-ed25519" | "ed25519" | "ecdsa" | "rsa";
 
 export async function createSshKey(
   dir: string,
@@ -500,14 +503,16 @@ export type DeployFixture = {
   ha: FakeHomeAssistant;
   /** The Automation project directory on "Home Assistant". */
   projectDir: string;
-  /** An allowed signer. */
+  /** An allowed signer: a post-quantum key. */
   user: SshKey;
   /** The Add-on signing key, pre-generated at `config.signingKeyFile`. */
   addon: SshKey;
   /** The Add-on transport key, pre-generated at `config.transportKeyFile`. */
   addonTransport: SshKey;
-  /** A key that is not allowed. */
+  /** A post-quantum key that is not allowed. */
   attacker: SshKey;
+  /** A classical key that is not allowed. */
+  classicalAttacker: SshKey;
   /** Signals regenerated types to every module built from `config`. */
   typegen: FakeTypegen;
   /**
@@ -532,11 +537,12 @@ export type DeployFixture = {
 export async function createDeployFixture(): Promise<DeployFixture> {
   const dir = await Deno.makeTempDir({ prefix: "typehass-deploy-" });
   const keysDir = `${dir}/keys`;
-  const [user, addon, addonTransport, attacker] = await Promise.all([
-    createSshKey(keysDir, "user"),
+  const [user, addon, addonTransport, attacker, classicalAttacker] = await Promise.all([
+    createSshKey(keysDir, "user", "mldsa44-ed25519"),
     createSshKey(keysDir, "addon", "mldsa44-ed25519"),
-    createSshKey(keysDir, "addon_transport"),
-    createSshKey(keysDir, "attacker"),
+    createSshKey(keysDir, "addon_transport", "ed25519"),
+    createSshKey(keysDir, "attacker", "mldsa44-ed25519"),
+    createSshKey(keysDir, "classical-attacker", "ed25519"),
   ]);
   const repository = await AutomationRepository.create(dir);
   const projectDir = `${dir}/project`;
@@ -556,6 +562,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
     addon,
     addonTransport,
     attacker,
+    classicalAttacker,
     typegen,
     config: {
       repositoryUrl: repository.url,

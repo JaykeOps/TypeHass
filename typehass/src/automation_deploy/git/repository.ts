@@ -2,7 +2,7 @@
  * The Add-on's local, bare copy of the Automation repository, and the git
  * plumbing every other part of the module goes through. git runs with no
  * global or system config, never prompts, and reaches the Automation
- * repository over SSH with the Add-on's own key.
+ * repository over SSH with the Add-on transport key.
  */
 import { run } from "../system/command.ts";
 import { exists } from "../system/fs.ts";
@@ -55,7 +55,7 @@ export type Repository = {
 export function openRepository(options: {
   /** The Add-on's private data directory; the repository lives in it. */
   dataDir: string;
-  /** The Add-on's SSH private key. */
+  /** The Add-on transport key's private key file. */
   keyFile: string;
   branch: string;
 }): Repository {

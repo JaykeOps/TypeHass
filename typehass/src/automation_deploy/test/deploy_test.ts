@@ -6,6 +6,7 @@ import {
   type Files,
   GENERATED_TYPES,
   readTree,
+  RecordingLogger,
   SDK_SOURCE_DIR,
   VALID_ENTRYPOINT,
 } from "./fixtures.ts";
@@ -373,7 +374,7 @@ Deno.test("a signed commit with a tampered sdk/ is deployed with the Add-on's ow
   equal(JSON.parse(tree["tsconfig.json"]).compilerOptions.strict, undefined);
 });
 
-Deno.test("the Add-on's own key is never accepted as an allowed signer", async () => {
+Deno.test("the Add-on signing key is never accepted as an allowed signer, even if listed", async () => {
   await using fx = await createDeployFixture();
   const config = {
     ...fx.config,
@@ -382,6 +383,25 @@ Deno.test("the Add-on's own key is never accepted as an allowed signer", async (
   const tip = await fx.repository.commitAndPush(
     { "main.ts": VALID_ENTRYPOINT },
     { signWith: fx.addon },
+  );
+
+  await createAutomationDeploy(config, fx.ha).deployNow();
+
+  deepStrictEqual(await readTree(fx.projectDir), {});
+  equal(fx.ha.restarts, 0);
+  equal(fx.ha.lastState?.state, "unsigned_commit");
+  match(fx.ha.lastNotification?.message ?? "", new RegExp(tip));
+});
+
+Deno.test("the Add-on transport key is never accepted as an allowed signer, even if listed", async () => {
+  await using fx = await createDeployFixture();
+  const config = {
+    ...fx.config,
+    allowedSigners: [fx.user.publicKey, fx.addonTransport.publicKey],
+  };
+  const tip = await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.addonTransport },
   );
 
   await createAutomationDeploy(config, fx.ha).deployNow();
@@ -446,17 +466,27 @@ Deno.test("polling deploys a pushed commit", async () => {
   }
 });
 
-Deno.test("the Add-on generates its SSH key when it has none", async () => {
+Deno.test("on first start the Add-on generates a composite signing key and an Ed25519 transport key, and keeps them", async () => {
   await using fx = await createDeployFixture();
-  const keyFile = `${fx.dir}/data/ssh/id_ed25519`;
+  const config = {
+    ...fx.config,
+    signingKeyFile: `${fx.dir}/data/ssh/id_mldsa44_ed25519`,
+    transportKeyFile: `${fx.dir}/data/ssh/id_ed25519`,
+  };
   await fx.repository.commitAndPush(
     { "main.ts": VALID_ENTRYPOINT },
     { signWith: fx.user },
   );
 
-  await createAutomationDeploy({ ...fx.config, keyFile }, fx.ha).deployNow();
+  await createAutomationDeploy(config, fx.ha).deployNow();
+  const signingKey = await Deno.readTextFile(`${config.signingKeyFile}.pub`);
+  const transportKey = await Deno.readTextFile(`${config.transportKeyFile}.pub`);
+  await createAutomationDeploy(config, fx.ha).deployNow();
 
-  match(await Deno.readTextFile(`${keyFile}.pub`), /^ssh-ed25519 /);
+  match(signingKey, /^ssh-mldsa44-ed25519 /);
+  match(transportKey, /^ssh-ed25519 /);
+  equal(await Deno.readTextFile(`${config.signingKeyFile}.pub`), signingKey);
+  equal(await Deno.readTextFile(`${config.transportKeyFile}.pub`), transportKey);
   equal(fx.ha.lastState?.state, "ok");
 });
 
@@ -630,12 +660,13 @@ Deno.test("a deploy with no edits made on Home Assistant raises no discarded-edi
   deepStrictEqual(fx.ha.discardedEditsNotifications, []);
 });
 
-Deno.test("with no repository configured, nothing runs and the notification shows the public key", async () => {
+Deno.test("with no repository configured, nothing runs and the notification and log show the transport key as the deploy key", async () => {
   await using fx = await createDeployFixture();
   await Deno.writeTextFile(`${fx.projectDir}/main.ts`, VALID_ENTRYPOINT);
   const before = await readTree(fx.projectDir);
+  const logger = new RecordingLogger();
   const deploy = createAutomationDeploy(
-    { ...fx.config, repositoryUrl: undefined },
+    { ...fx.config, repositoryUrl: undefined, logger },
     fx.ha,
   );
 
@@ -644,8 +675,12 @@ Deno.test("with no repository configured, nothing runs and the notification show
   equal(deploy.configured, false);
   equal(fx.ha.lastState?.state, "not_configured");
   const message = fx.ha.lastNotification?.message ?? "";
-  equal(message.includes(fx.addon.publicKey), true);
+  equal(message.includes(fx.addonTransport.publicKey), true);
+  equal(message.includes(fx.addon.publicKey), false);
   match(message, /deploy key with write access/);
+  const warning = logger.messages("warn").join("\n");
+  equal(warning.includes(fx.addonTransport.publicKey), true);
+  equal(warning.includes(fx.addon.publicKey), false);
   deepStrictEqual(await readTree(fx.projectDir), before);
   equal(fx.ha.restarts, 0);
 });
@@ -667,7 +702,7 @@ Deno.test("with a repository but no allowed signers, nothing is deployed", async
   equal(fx.ha.lastState?.state, "not_configured");
   match(fx.ha.lastState?.detail ?? "", /allowed signers/);
   equal(
-    fx.ha.lastNotification?.message.includes(fx.addon.publicKey),
+    fx.ha.lastNotification?.message.includes(fx.addonTransport.publicKey),
     true,
   );
   deepStrictEqual(await readTree(fx.projectDir), {});

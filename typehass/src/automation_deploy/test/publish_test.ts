@@ -185,6 +185,29 @@ Deno.test("a commit signed by the Add-on's key that touches a user file is refus
   match(fx.ha.lastState?.detail ?? "", new RegExp(tip));
 });
 
+Deno.test("a commit that changes only managed paths but is signed by the Add-on transport key is refused", async () => {
+  await using fx = await createDeployFixture();
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+  const previous = await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.user },
+  );
+  await deploy.deployNow();
+  const tree = await readTree(fx.projectDir);
+
+  const tip = await fx.repository.commitAndPush(
+    { "sdk/mod.ts": "export const forged = 1;\n" },
+    { signWith: fx.addonTransport },
+  );
+  await deploy.deployNow();
+
+  deepStrictEqual(await readTree(fx.projectDir), tree);
+  equal(fx.ha.restarts, 1);
+  equal(fx.ha.lastState?.state, "unsigned_commit");
+  equal(fx.ha.lastState?.deployedCommit, previous);
+  match(fx.ha.lastState?.detail ?? "", new RegExp(tip));
+});
+
 Deno.test("a merge commit signed by the Add-on's key is refused even if it touches only managed paths", async () => {
   await using fx = await createDeployFixture();
   const deploy = createAutomationDeploy(fx.config, fx.ha);

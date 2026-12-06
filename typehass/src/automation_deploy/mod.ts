@@ -25,7 +25,7 @@ import { createLogger } from "../lib/ha_logger.ts";
 import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
-import { ensureKey, keyOf, readPublicKey, signersFilesIn, writeSignersFiles } from "./git/keys.ts";
+import { ensureKeys, keyOf, readPublicKey, signersFilesIn, writeSignersFiles } from "./git/keys.ts";
 import { notConfiguredMessage } from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
 import { createReporter } from "./reporting/reporter.ts";
@@ -59,13 +59,17 @@ export function createAutomationDeploy(
   const configured = repositoryUrl !== undefined &&
     config.allowedSigners.some((key) => keyOf(key) !== undefined);
 
-  const repository = openRepository(config);
+  const repository = openRepository({
+    dataDir: config.dataDir,
+    keyFile: config.transportKeyFile,
+    branch: config.branch,
+  });
   const signersFiles = signersFilesIn(config.dataDir);
   const deployedCommit = openDeployedCommitRecord(repository, config.dataDir);
   const reporter = createReporter(ha);
   const committer = createAddonCommitter({
     repository,
-    keyFile: config.keyFile,
+    keyFile: config.signingKeyFile,
     dataDir: config.dataDir,
     logger,
   });
@@ -93,21 +97,17 @@ export function createAutomationDeploy(
   let running: Promise<void> = Promise.resolve();
   let subscribed = false;
 
-  /** Make sure the key, the local repository and the signers files exist. */
+  /** Make sure the keys, the local repository and the signers files exist. */
   async function prepare(): Promise<void> {
     await Deno.mkdir(config.dataDir, { recursive: true });
-    await ensureKey(config.keyFile, logger);
+    await ensureKeys(config, logger);
     await repository.init();
-    await writeSignersFiles(
-      signersFiles,
-      config.allowedSigners,
-      config.keyFile,
-    );
+    await writeSignersFiles(signersFiles, config.allowedSigners, config);
   }
 
   async function reportNotConfigured(): Promise<void> {
     await prepare();
-    const publicKey = await readPublicKey(config.keyFile);
+    const publicKey = await readPublicKey(config.transportKeyFile);
     const missing = repositoryUrl === undefined
       ? "No Automation repository is configured"
       : "No allowed signers are listed";

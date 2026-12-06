@@ -23,20 +23,37 @@
     ];
 
     forAllSystems = nixpkgs.lib.genAttrs systems;
+
+    # What the Add-on's checks run with: the dev shell and the PR check
+    # (.dagger/, through the ci-toolchain package) both take it from here.
+    toolchain = pkgs: [
+      pkgs.deno
+      pkgs.git
+      # OpenSSH 10.4+ signs commits with post-quantum ML-DSA keys
+      # (ssh-keygen -t mldsa44-ed25519); see ADR 0002.
+      pkgs.openssh
+    ];
   in {
+    packages = forAllSystems (system: let
+      pkgs = import nixpkgs {inherit system;};
+    in {
+      # The toolchain's PATH: each package's own bin directory, as in the dev
+      # shell. Not a buildEnv, whose symlinked deno would not match
+      # Deno.execPath(), so `--allow-run=deno` would not let the Add-on run
+      # `deno check`.
+      ci-toolchain = pkgs.writeText "typehass-ci-path" (pkgs.lib.makeBinPath (toolchain pkgs));
+    });
+
     devShells = forAllSystems (system: let
       pkgs = import nixpkgs {inherit system;};
     in {
       default = pkgs.mkShell {
-        packages = [
-          dagger.packages.${system}.dagger
-          pkgs.deno
-          pkgs.git
-          pkgs.nixfmt-rfc-style
-          # OpenSSH 10.4+ signs commits with post-quantum ML-DSA keys
-          # (ssh-keygen -t mldsa44-ed25519); see ADR 0002.
-          pkgs.openssh
-        ];
+        packages =
+          [
+            dagger.packages.${system}.dagger
+            pkgs.nixfmt-rfc-style
+          ]
+          ++ toolchain pkgs;
 
         shellHook = ''
           export DENO_DIR="$PWD/.deno"

@@ -51,8 +51,11 @@ export async function ensureKeys(
   }
 }
 
+/** The `ssh-keygen -t` types of the Add-on's keys: composite for signing, Ed25519 for transport. */
+type AddonKeyType = "mldsa44-ed25519" | "ed25519";
+
 /** Generate a key of `type` at `keyFile` unless one exists there. */
-async function generateKey(keyFile: string, type: string): Promise<boolean> {
+async function generateKey(keyFile: string, type: AddonKeyType): Promise<boolean> {
   if (await exists(keyFile)) return false;
   await Deno.mkdir(keyFile.slice(0, keyFile.lastIndexOf("/")), {
     recursive: true,

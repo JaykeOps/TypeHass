@@ -1,5 +1,5 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
-import { type AutomationDeploy, createAutomationDeploy } from "./mod.ts";
+import { type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
 import {
   collectAddonGarbage,
   createDeployFixture,
@@ -8,7 +8,7 @@ import {
   type Files,
   readTree,
   VALID_ENTRYPOINT,
-} from "./testing.ts";
+} from "./fixtures.ts";
 
 const OTHER_ENTRYPOINT = `${VALID_ENTRYPOINT}
 export const rewritten = true;

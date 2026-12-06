@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
-import { createLogger, type TypeHassContext } from "../lib/mod.ts";
-import { loadAutomationProject } from "./mod.ts";
+import { createLogger, type TypeHassContext } from "../../lib/mod.ts";
+import { loadAutomationProject } from "../mod.ts";
 
 Deno.test("keepAlive keeps a process with nothing else to do running", async () => {
   const dir = await Deno.makeTempDir({ prefix: "typehass-keepalive-" });
@@ -9,7 +9,7 @@ Deno.test("keepAlive keeps a process with nothing else to do running", async () 
     await Deno.writeTextFile(
       script,
       `import { keepAlive } from ${
-        JSON.stringify(new URL("./mod.ts", import.meta.url).href)
+        JSON.stringify(new URL("../mod.ts", import.meta.url).href)
       };\nawait keepAlive();\n`,
     );
     const child = new Deno.Command(Deno.execPath(), {

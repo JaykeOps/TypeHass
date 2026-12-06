@@ -378,11 +378,11 @@ Deno.test("the Add-on signing key is never accepted as an allowed signer, even i
   await using fx = await createDeployFixture();
   const config = {
     ...fx.config,
-    allowedSigners: [fx.user.publicKey, fx.addon.publicKey],
+    allowedSigners: [fx.user.publicKey, fx.addonSigning.publicKey],
   };
   const tip = await fx.repository.commitAndPush(
     { "main.ts": VALID_ENTRYPOINT },
-    { signWith: fx.addon },
+    { signWith: fx.addonSigning },
   );
 
   await createAutomationDeploy(config, fx.ha).deployNow();
@@ -678,11 +678,11 @@ Deno.test("with no repository configured, nothing runs and the notification and 
   equal(fx.ha.lastState?.state, "not_configured");
   const message = fx.ha.lastNotification?.message ?? "";
   equal(message.includes(fx.addonTransport.publicKey), true);
-  equal(message.includes(fx.addon.publicKey), false);
+  equal(message.includes(fx.addonSigning.publicKey), false);
   match(message, /deploy key with write access/);
   const warning = logger.messages("warn").join("\n");
   equal(warning.includes(fx.addonTransport.publicKey), true);
-  equal(warning.includes(fx.addon.publicKey), false);
+  equal(warning.includes(fx.addonSigning.publicKey), false);
   deepStrictEqual(await readTree(fx.projectDir), before);
   equal(fx.ha.restarts, 0);
 });

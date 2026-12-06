@@ -8,6 +8,7 @@ import {
   createDeployFixture,
   createSshKey,
   type DeployFixture,
+  FIDO_PUBLIC_KEY,
   readTree,
   RecordingLogger,
   type SshKeyType,
@@ -82,8 +83,7 @@ Deno.test("RSA, ECDSA, Ed25519 and hardware-backed keys are each named as Classi
     await userKey(fx, "rsa"),
     await userKey(fx, "ecdsa"),
     await userKey(fx, "ed25519"),
-    // A FIDO key's public key line; no test can make one without the hardware.
-    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhAAAABHNzaDo= user@yubikey",
+    FIDO_PUBLIC_KEY,
   ];
 
   await assertRefusedAsClassical(fx, [fx.user.publicKey, ...classical], classical);

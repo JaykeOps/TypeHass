@@ -75,7 +75,7 @@ Deno.test("an empty repository receives one Add-on-signed seed commit holding th
   const log = await fx.repository.remoteLog();
   equal(log.length, 1);
   const [seed] = log;
-  equal(await fx.repository.isSignedBy(seed, fx.addon), true);
+  equal(await fx.repository.isSignedBy(seed, fx.addonSigning), true);
   deepStrictEqual(
     await remotePaths(fx, seed),
     Object.keys(project).sort(),
@@ -244,7 +244,7 @@ Deno.test("after seeding, the Add-on publishes sdk/ on top of the seed without a
 
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, seed);
-  equal(await fx.repository.isSignedBy(published, fx.addon), true);
+  equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
   equal(
     await fx.repository.remoteFile("sdk/generated/mod.ts"),
     newTypes.trimEnd(),

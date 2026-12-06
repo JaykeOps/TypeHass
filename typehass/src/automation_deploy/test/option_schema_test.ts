@@ -7,7 +7,7 @@
  * only. The pattern is applied the same way here.
  */
 import { equal } from "node:assert/strict";
-import { createSshKey, type SshKeyType } from "./fixtures.ts";
+import { createSshKey, FIDO_PUBLIC_KEY, type SshKeyType } from "./fixtures.ts";
 
 const CONFIG_YAML = new URL("../../../config.yaml", import.meta.url);
 
@@ -30,37 +30,32 @@ async function supervisorAccepts(value: string): Promise<boolean> {
   return new RegExp(`^(?:${pattern})`).test(value);
 }
 
+/** A temp directory for keys, removed when disposed. */
+async function createKeysDir(): Promise<{ path: string } & AsyncDisposable> {
+  const path = await Deno.makeTempDir({ prefix: "typehass-schema-" });
+  return {
+    path,
+    [Symbol.asyncDispose]: () => Deno.remove(path, { recursive: true }),
+  };
+}
+
 async function publicKeyOfType(dir: string, type: SshKeyType): Promise<string> {
   return (await createSshKey(dir, type, type)).publicKey;
 }
 
 Deno.test("the option schema accepts a composite mldsa44-ed25519 key", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "typehass-schema-" });
-  try {
-    const key = await publicKeyOfType(dir, "mldsa44-ed25519");
+  await using dir = await createKeysDir();
+  const key = await publicKeyOfType(dir.path, "mldsa44-ed25519");
 
-    equal(await supervisorAccepts(key), true);
-    equal(await supervisorAccepts(key.split(" ").slice(0, 2).join(" ")), true, "without a comment");
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
+  equal(await supervisorAccepts(key), true);
+  equal(await supervisorAccepts(key.split(" ").slice(0, 2).join(" ")), true, "without a comment");
 });
 
 Deno.test("the option schema refuses Classical keys", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "typehass-schema-" });
-  try {
-    for (const type of ["rsa", "ecdsa", "ed25519"] as const) {
-      equal(await supervisorAccepts(await publicKeyOfType(dir, type)), false, type);
-    }
-    equal(
-      await supervisorAccepts(
-        "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhAAAABHNzaDo= user@yubikey",
-      ),
-      false,
-      "a hardware-backed key",
-    );
-    equal(await supervisorAccepts("not a key ssh-mldsa44-ed25519 AAAA"), false, "a composite type mid-line");
-  } finally {
-    await Deno.remove(dir, { recursive: true });
+  await using dir = await createKeysDir();
+  for (const type of ["rsa", "ecdsa", "ed25519"] as const) {
+    equal(await supervisorAccepts(await publicKeyOfType(dir.path, type)), false, type);
   }
+  equal(await supervisorAccepts(FIDO_PUBLIC_KEY), false, "a hardware-backed key");
+  equal(await supervisorAccepts("not a key ssh-mldsa44-ed25519 AAAA"), false, "a composite type mid-line");
 });

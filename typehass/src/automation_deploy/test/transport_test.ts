@@ -15,7 +15,7 @@ Deno.test("fetching and pushing authenticate with the Add-on transport key", asy
 
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, userTip);
-  equal(await fx.repository.isSignedBy(published, fx.addon), true);
+  equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
   deepStrictEqual(fx.ha.lastState, {
     state: "ok",
     deployedCommit: published,
@@ -29,7 +29,7 @@ Deno.test("the Add-on signing key doesn't authenticate to the git host", async (
     { "main.ts": VALID_ENTRYPOINT },
     { signWith: fx.user },
   );
-  using host = await serveOverSsh(fx.repository, fx.dir, fx.addon);
+  using host = await serveOverSsh(fx.repository, fx.dir, fx.addonSigning);
 
   await createAutomationDeploy({ ...fx.config, repositoryUrl: host.url }, fx.ha).deployNow();
 

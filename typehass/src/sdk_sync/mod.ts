@@ -143,7 +143,6 @@ export function buildTsConfig(
       moduleResolution: existingCompilerOptions.moduleResolution ?? "Bundler",
       noEmit: existingCompilerOptions.noEmit ?? true,
       allowImportingTsExtensions: existingCompilerOptions.allowImportingTsExtensions ?? true,
-      baseUrl: existingCompilerOptions.baseUrl ?? ".",
       lib: existingCompilerOptions.lib ?? ["ES2023", "DOM", "DOM.Iterable"],
       paths: {
         ...existingPaths,

@@ -1,8 +1,11 @@
-const CONFIG_DIR = "/config/typehass";
-const GENERATED_DIR = `${CONFIG_DIR}/sdk/generated`;
-const GENERATED_FILE = `${GENERATED_DIR}/mod.ts`;
-const SDK_SOURCE_DIR = "/app/src/lib";
-const SDK_TARGET_DIR = `${CONFIG_DIR}/sdk`;
+import {
+  GENERATED_TYPES_FILE as GENERATED_FILE,
+  PROJECT_DIR as CONFIG_DIR,
+  SDK_SOURCE_DIR,
+  SDK_TARGET_DIR,
+} from "../addon.ts";
+
+const GENERATED_DIR = GENERATED_FILE.slice(0, GENERATED_FILE.lastIndexOf("/"));
 const DENO_CONFIG_FILE = `${CONFIG_DIR}/deno.json`;
 const TSCONFIG_FILE = `${CONFIG_DIR}/tsconfig.json`;
 
@@ -23,18 +26,31 @@ async function ensureDir(path: string): Promise<void> {
   await Deno.mkdir(path, { recursive: true });
 }
 
-async function copyDirectory(
+/** The SDK's own tests: a `test/` folder or a `*_test.ts` file. */
+function isSdkTest(entry: Deno.DirEntry): boolean {
+  return entry.isDirectory ? entry.name === "test" : entry.name.endsWith("_test.ts");
+}
+
+/**
+ * Copy the SDK from `sourceDir` into `targetDir`, leaving out its own tests,
+ * so they never reach the Automation project or the Automation repository.
+ */
+export async function copySdk(
   sourceDir: string,
   targetDir: string,
 ): Promise<void> {
   await ensureDir(targetDir);
 
   for await (const entry of Deno.readDir(sourceDir)) {
+    if (isSdkTest(entry)) {
+      continue;
+    }
+
     const sourcePath = `${sourceDir}/${entry.name}`;
     const targetPath = `${targetDir}/${entry.name}`;
 
     if (entry.isDirectory) {
-      await copyDirectory(sourcePath, targetPath);
+      await copySdk(sourcePath, targetPath);
       continue;
     }
 
@@ -46,7 +62,7 @@ async function copyDirectory(
   }
 }
 
-async function readExistingJsonConfig(
+export async function readExistingJsonConfig(
   configFile: string,
 ): Promise<Record<string, unknown>> {
   try {
@@ -70,23 +86,29 @@ async function readExistingJsonConfig(
   return {};
 }
 
-async function writeDenoConfig(
-  configFile: string,
-  imports: Record<string, string>,
-): Promise<void> {
-  const existingConfig = await readExistingJsonConfig(configFile);
-  const existingImports = existingConfig.imports && typeof existingConfig.imports === "object" &&
-      !Array.isArray(existingConfig.imports)
-    ? existingConfig.imports as Record<string, unknown>
+/**
+ * `config` (a parsed deno.json) with the `typehass*` import entries merged in.
+ * The Add-on's entries win over the user's.
+ */
+export function mergeTypehassImports(
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const existingImports = config.imports && typeof config.imports === "object" &&
+      !Array.isArray(config.imports)
+    ? config.imports as Record<string, unknown>
     : {};
 
-  const config = {
-    ...existingConfig,
+  return {
+    ...config,
     imports: {
       ...existingImports,
-      ...imports,
+      ...TYPEHASS_IMPORTS,
     },
   };
+}
+
+async function writeDenoConfig(configFile: string): Promise<void> {
+  const config = mergeTypehassImports(await readExistingJsonConfig(configFile));
 
   await Deno.writeTextFile(
     configFile,
@@ -94,8 +116,13 @@ async function writeDenoConfig(
   );
 }
 
-async function writeTsConfig(): Promise<void> {
-  const existingConfig = await readExistingJsonConfig(TSCONFIG_FILE);
+/**
+ * The editor tsconfig.json the Add-on writes, merged over `existingConfig`.
+ * Pass `{}` for the Add-on's own config with nothing of the user's.
+ */
+export function buildTsConfig(
+  existingConfig: Record<string, unknown>,
+): Record<string, unknown> {
   const existingCompilerOptions = existingConfig.compilerOptions &&
       typeof existingConfig.compilerOptions === "object" &&
       !Array.isArray(existingConfig.compilerOptions)
@@ -107,7 +134,7 @@ async function writeTsConfig(): Promise<void> {
     ? existingCompilerOptions.paths as Record<string, unknown>
     : {};
 
-  const config = {
+  return {
     ...existingConfig,
     compilerOptions: {
       ...existingCompilerOptions,
@@ -116,7 +143,6 @@ async function writeTsConfig(): Promise<void> {
       moduleResolution: existingCompilerOptions.moduleResolution ?? "Bundler",
       noEmit: existingCompilerOptions.noEmit ?? true,
       allowImportingTsExtensions: existingCompilerOptions.allowImportingTsExtensions ?? true,
-      baseUrl: existingCompilerOptions.baseUrl ?? ".",
       lib: existingCompilerOptions.lib ?? ["ES2023", "DOM", "DOM.Iterable"],
       paths: {
         ...existingPaths,
@@ -125,6 +151,10 @@ async function writeTsConfig(): Promise<void> {
     },
     include: existingConfig.include ?? ["**/*.ts"],
   };
+}
+
+async function writeTsConfig(): Promise<void> {
+  const config = buildTsConfig(await readExistingJsonConfig(TSCONFIG_FILE));
 
   await Deno.writeTextFile(
     TSCONFIG_FILE,
@@ -170,9 +200,9 @@ export type HassEntities = Partial<{
 }
 
 export async function runSdkSyncDaemon(): Promise<void> {
-  await copyDirectory(SDK_SOURCE_DIR, SDK_TARGET_DIR);
+  await copySdk(SDK_SOURCE_DIR, SDK_TARGET_DIR);
   await ensureGeneratedFallback();
-  await writeDenoConfig(DENO_CONFIG_FILE, TYPEHASS_IMPORTS);
+  await writeDenoConfig(DENO_CONFIG_FILE);
   await writeTsConfig();
 
   console.log(`Synced TypeHass SDK to ${SDK_TARGET_DIR}`);

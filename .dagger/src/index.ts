@@ -4,10 +4,18 @@
  * The `check` function is what every PR into master must pass: it proves the
  * Add-on is releasable without publishing anything.
  */
-import { argument, dag, Directory, func, object, Platform } from "@dagger.io/dagger";
+import { argument, Container, dag, Directory, func, object, Platform } from "@dagger.io/dagger";
 import { parse } from "yaml";
 
-const DENO_IMAGE = "denoland/deno:alpine-2.7.14";
+/**
+ * Nix, to build the flake's ci-toolchain package: the git, OpenSSH and Deno
+ * pinned by flake.lock, the same as the dev shell's. Pinned by digest too, since
+ * the image's own shell tools run the tests; Renovate bumps both.
+ */
+const NIX_IMAGE = "nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470";
+
+/** The post-quantum key type Automation deploys are signed with (ADR 0002). */
+const SIGNING_KEY_TYPE = "mldsa44-ed25519";
 
 /** Add-on source directory, relative to the repository root. */
 const ADDON_DIR = "typehass";
@@ -44,7 +52,7 @@ export class Typehass {
     );
 
     await Promise.all([
-      this.verify(addon),
+      this.verify(source, addon),
       ...platforms.map((platform) => this.build(addon, platform, version)),
     ]);
 
@@ -73,24 +81,68 @@ export class Typehass {
   }
 
   /** Run deno check, fmt, lint and test on the Add-on source. */
-  private async verify(addon: Directory): Promise<void> {
-    await dag
-      .container()
-      .from(DENO_IMAGE)
+  private async verify(source: Directory, addon: Directory): Promise<void> {
+    await (await this.toolchain(source))
       .withEnvVariable("DENO_DIR", "/deno-dir")
       .withDirectory("/app", addon)
       .withWorkdir("/app")
       .withExec(["deno", "check", "--import-map=import_map.json", "src"])
       .withExec(["deno", "fmt", "--check", "src"])
       .withExec(["deno", "lint", "src"])
+      // Tests live in a test/ folder in each module (docs/development.md).
+      // The SDK sync relies on it to keep the SDK's tests away from users.
+      .withExec([
+        "sh",
+        "-c",
+        'misplaced=$(find src -name "*_test.ts" ! -path "*/test/*"); ' +
+        'if [ -n "$misplaced" ]; then ' +
+        'echo "Move these tests into a test/ folder (see docs/development.md):"; ' +
+        'echo "$misplaced"; exit 1; fi',
+      ])
       .withExec([
         "deno",
         "test",
         "--import-map=import_map.json",
+        "--allow-run=git,ssh-keygen,deno",
+        "--allow-env=PATH",
+        "--allow-read",
+        "--allow-write",
         "--permit-no-files",
         "src",
       ])
       .sync();
+  }
+
+  /**
+   * A container whose PATH starts with the flake's ci-toolchain: the git,
+   * OpenSSH and Deno the Automation deploy tests run (real git, real SSH
+   * signatures, a spawned `deno check`).
+   *
+   * Fails if that OpenSSH can't make a key of {@link SIGNING_KEY_TYPE}, so a
+   * toolchain downgrade fails here rather than as confusing test failures.
+   */
+  private async toolchain(source: Directory): Promise<Container> {
+    const withToolchain = dag
+      .container()
+      .from(NIX_IMAGE)
+      .withEnvVariable("NIX_CONFIG", "experimental-features = nix-command flakes")
+      .withFile("/flake/flake.nix", source.file("flake.nix"))
+      .withFile("/flake/flake.lock", source.file("flake.lock"))
+      // path: rather than a git flake, since /flake holds only these two files.
+      .withExec(["nix", "build", "path:/flake#ci-toolchain", "--out-link", "/toolchain-path"]);
+    const toolchainPath = (await withToolchain.withExec(["cat", "/toolchain-path"]).stdout()).trim();
+
+    return withToolchain
+      .withEnvVariable("PATH", `${toolchainPath}:\${PATH}`, { expand: true })
+      .withExec([
+        "sh",
+        "-c",
+        "ssh -V; git --version; deno --version | head -n 1; " +
+        `if ! ssh-keygen -q -t ${SIGNING_KEY_TYPE} -N "" -f /tmp/toolchain-probe; then ` +
+        `echo "This OpenSSH can't create ${SIGNING_KEY_TYPE} keys, which Automation deploys need (ADR 0002)." >&2; ` +
+        'echo "Check the openssh that flake.lock pins." >&2; exit 1; fi; ' +
+        "rm -f /tmp/toolchain-probe /tmp/toolchain-probe.pub",
+      ]);
   }
 
   /** Build the Add-on image for one platform without pushing it. */

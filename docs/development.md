@@ -53,9 +53,40 @@ repository root:
 dagger call check --source=.
 ```
 
+The checks and tests run with the git, OpenSSH and Deno that `flake.lock`
+pins, the same ones as the dev shell. Change them in `flake.nix`'s `toolchain`
+list. The check first makes an `mldsa44-ed25519` key and fails if that OpenSSH
+can't, since Automation deploys need OpenSSH 10.4+ (ADR 0002).
+
 Every PR also lints each of its commit messages with commitlint. Check yours
 before pushing:
 
 ```sh
 dagger call lint-commits --from=origin/master
 ```
+
+## Where tests go
+
+Each module keeps its tests in a `test/` folder next to its source:
+
+```text
+src/automation_deploy/
+├── mod.ts
+├── daemon.ts
+└── test/
+    ├── fixtures.ts       # helpers shared by this module's tests
+    ├── deploy_test.ts
+    └── publish_test.ts
+```
+
+- Name a test file after the behaviour it covers (`publish_test.ts`), not after
+  a source file. Most tests drive a module through its public interface, so
+  there is often no `publish.ts` to match.
+- Keep the `_test.ts` suffix. `deno test` only finds files named `*_test.ts`,
+  `*.test.ts` or `test.ts`.
+- Put test helpers and fixtures in `test/` as well, never among the source
+  files.
+- Tests for the **SDK** go in `src/lib/test/`. The SDK sync and the Automation
+  deploy copy `src/lib` into the **Automation project** and publish it to the
+  **Automation repository**, and they leave out `test/` folders and
+  `*_test.ts` files, so the SDK's tests never reach a user.

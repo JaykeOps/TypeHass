@@ -19,5 +19,14 @@ map:
     read_only: false
     path: /config
 
-schema: {}
-options: {}
+options:
+  repository_branch: main
+  allowed_signers: []
+  poll_interval_seconds: 60
+schema:
+  repository_url: "str?"
+  repository_branch: str
+  # Only post-quantum keys (ADR 0002); the Add-on checks again at startup.
+  allowed_signers:
+    - 'match(^\s*ssh-mldsa44-ed25519\s+[A-Za-z0-9+/]+=*(\s.*)?$)'
+  poll_interval_seconds: "int(10,)"

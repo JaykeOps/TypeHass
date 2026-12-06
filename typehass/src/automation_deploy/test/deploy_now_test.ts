@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
-import { createAutomationDeploy } from "./mod.ts";
-import { createDeployFixture, readTree, VALID_ENTRYPOINT } from "./testing.ts";
+import { createAutomationDeploy } from "../mod.ts";
+import { createDeployFixture, readTree, VALID_ENTRYPOINT } from "./fixtures.ts";
 
 /** Long enough that no test ever sees a second poll. */
 const NEVER = 3600;

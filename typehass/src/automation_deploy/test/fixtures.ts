@@ -5,16 +5,16 @@
  * Every git and ssh-keygen call runs with a hermetic environment, so the
  * machine's own git configuration never leaks into a test.
  */
-import { createLogger } from "../lib/ha_logger.ts";
+import { createLogger } from "../../lib/ha_logger.ts";
 import type {
   AutomationDeploy,
   AutomationDeployConfig,
   DeployNotification,
   DeployStateUpdate,
   HomeAssistantPort,
-} from "./mod.ts";
+} from "../mod.ts";
 
-export const SDK_SOURCE_DIR = new URL("../lib", import.meta.url).pathname;
+export const SDK_SOURCE_DIR = new URL("../../lib", import.meta.url).pathname;
 
 const HERMETIC_GIT_ENV = {
   GIT_CONFIG_GLOBAL: "/dev/null",

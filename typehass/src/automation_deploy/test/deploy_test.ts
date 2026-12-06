@@ -4,7 +4,7 @@ import {
   equal,
   match,
 } from "node:assert/strict";
-import { type AutomationDeploy, createAutomationDeploy } from "./mod.ts";
+import { type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
 import {
   createDeployFixture,
   type DeployFixture,
@@ -13,7 +13,7 @@ import {
   readTree,
   SDK_SOURCE_DIR,
   VALID_ENTRYPOINT,
-} from "./testing.ts";
+} from "./fixtures.ts";
 
 /** An entrypoint an attacker would like to see running. */
 const EVIL_ENTRYPOINT = `export default function main(): void {}

@@ -408,7 +408,8 @@ Deno.test("the Add-on transport key is never accepted as an allowed signer, even
 
   deepStrictEqual(await readTree(fx.projectDir), {});
   equal(fx.ha.restarts, 0);
-  // It is an Ed25519 key, so listing it is a Classical key error.
+  // It is an Ed25519 key, so listing it is a Classical key error before the
+  // own-key filter runs; the signing key test above covers that filter.
   equal(fx.ha.lastState?.state, "not_configured");
   match(fx.ha.lastState?.detail ?? "", /post-quantum/);
 });

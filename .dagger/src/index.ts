@@ -55,12 +55,12 @@ export class Typehass {
       ...platforms.map((platform) => this.build(addon, platform, version)),
     ]);
 
-    return `check passed: deno check, deno lint, deno test; built ${
+    return `check passed: deno check, fmt, lint, test; built ${
       platforms.join(", ")
     } (BUILD_VERSION=${version})`;
   }
 
-  /** Run deno check, lint and test on the Add-on source. */
+  /** Run deno check, fmt, lint and test on the Add-on source. */
   private async verify(addon: Directory): Promise<void> {
     await dag
       .container()
@@ -69,6 +69,7 @@ export class Typehass {
       .withDirectory("/app", addon)
       .withWorkdir("/app")
       .withExec(["deno", "check", "--import-map=import_map.json", "src"])
+      .withExec(["deno", "fmt", "--check", "src"])
       .withExec(["deno", "lint", "src"])
       .withExec([
         "deno",

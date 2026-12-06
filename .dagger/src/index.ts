@@ -86,6 +86,16 @@ export class Typehass {
       .withExec(["deno", "check", "--import-map=import_map.json", "src"])
       .withExec(["deno", "fmt", "--check", "src"])
       .withExec(["deno", "lint", "src"])
+      // Tests live in a test/ folder in each module (docs/development.md).
+      // The SDK sync relies on it to keep the SDK's tests away from users.
+      .withExec([
+        "sh",
+        "-c",
+        'misplaced=$(find src -name "*_test.ts" ! -path "*/test/*"); ' +
+        'if [ -n "$misplaced" ]; then ' +
+        'echo "Move these tests into a test/ folder (see docs/development.md):"; ' +
+        'echo "$misplaced"; exit 1; fi',
+      ])
       .withExec([
         "deno",
         "test",

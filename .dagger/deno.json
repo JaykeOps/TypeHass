@@ -7,5 +7,6 @@
   },
   "nodeModulesDir": "auto",
   "unstable": ["bare-node-builtins", "sloppy-imports", "node-globals", "byonm"],
-  "compilerOptions": { "experimentalDecorators": true }
+  "compilerOptions": { "experimentalDecorators": true },
+  "fmt": { "lineWidth": 120 }
 }

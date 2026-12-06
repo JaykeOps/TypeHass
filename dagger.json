@@ -4,5 +4,11 @@
   "sdk": {
     "source": "typescript"
   },
+  "dependencies": [
+    {
+      "name": "commitlint",
+      "source": "github.com/JaykeOps/daggerverse/commitlint@v0.2.2"
+    }
+  ],
   "source": ".dagger"
 }

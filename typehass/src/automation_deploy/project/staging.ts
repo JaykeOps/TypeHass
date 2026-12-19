@@ -1,5 +1,6 @@
 import { removeIfPresent } from "../system/fs.ts";
 import { DENO_JSON, type ManagedSources, mergedDenoJson, writeManagedPaths } from "./managed_paths.ts";
+import { ATTRIBUTES_FILE } from "../git/encryption.ts";
 import type { Repository } from "../git/repository.ts";
 
 export const ENTRYPOINT = "main.ts";
@@ -14,6 +15,7 @@ export async function stage(options: {
   await removeIfPresent(stagingDir);
   await Deno.mkdir(stagingDir, { recursive: true });
   await options.repository.checkoutInto(stagingDir, options.tip);
+  await removeIfPresent(`${stagingDir}/${ATTRIBUTES_FILE}`);
 
   await writeManagedPaths(stagingDir, options.sources);
   const stagedDenoJson = `${stagingDir}/${DENO_JSON}`;

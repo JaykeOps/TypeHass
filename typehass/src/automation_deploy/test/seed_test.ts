@@ -1,10 +1,13 @@
 import { deepStrictEqual, equal, match, ok } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import {
+  ATTRIBUTES_FILE,
   createDeployFixture,
   type DeployFixture,
+  ENCRYPTION_RULES,
   type Files,
   GENERATED_TYPES,
+  isGitCryptCiphertext,
   readTree,
   SDK_SOURCE_DIR,
   VALID_ENTRYPOINT,
@@ -50,17 +53,6 @@ function prefixed(prefix: string, files: Files): Files {
   );
 }
 
-async function remotePaths(fx: DeployFixture, sha: string): Promise<string[]> {
-  const listing = await fx.repository.remoteGit(
-    "ls-tree",
-    "-r",
-    "--name-only",
-    "-z",
-    sha,
-  );
-  return listing.split("\0").filter(Boolean).sort();
-}
-
 Deno.test("an empty repository receives one Add-on-signed seed commit holding the Automation project", async () => {
   await using fx = await createDeployFixture();
   const project = await writeExistingProject(fx);
@@ -72,12 +64,39 @@ Deno.test("an empty repository receives one Add-on-signed seed commit holding th
   const [seed] = log;
   equal(await fx.repository.isSignedBy(seed, fx.addonSigning), true);
   deepStrictEqual(
-    await remotePaths(fx, seed),
-    Object.keys(project).sort(),
+    await fx.repository.remotePaths(seed),
+    [ATTRIBUTES_FILE, ...Object.keys(project)].sort(),
   );
   for (const [path, content] of Object.entries(project)) {
     equal(await fx.repository.remoteFile(path, seed), content.trimEnd());
   }
+});
+
+Deno.test("the seed's tree holds the attributes file in plaintext and every other blob as git-crypt ciphertext", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  const [seed] = await fx.repository.remoteLog();
+  equal(new TextDecoder().decode(await fx.repository.remoteBlob(ATTRIBUTES_FILE, seed)), ENCRYPTION_RULES);
+  const encrypted = (await fx.repository.remotePaths(seed)).filter((path) => path !== ATTRIBUTES_FILE);
+  equal(encrypted.length > 0, true);
+  for (const path of encrypted) {
+    equal(isGitCryptCiphertext(await fx.repository.remoteBlob(path, seed)), true, path);
+  }
+});
+
+Deno.test("a .gitattributes in the Automation project is seeded as the encryption rules", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  await Deno.writeTextFile(`${fx.projectDir}/${ATTRIBUTES_FILE}`, "*.ts -filter\n");
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  const [seed] = await fx.repository.remoteLog();
+  equal(new TextDecoder().decode(await fx.repository.remoteBlob(ATTRIBUTES_FILE, seed)), ENCRYPTION_RULES);
+  equal(isGitCryptCiphertext(await fx.repository.remoteBlob("main.ts", seed)), true);
 });
 
 Deno.test("the seed is recorded as deployed: the project stays as it is and nothing restarts", async () => {

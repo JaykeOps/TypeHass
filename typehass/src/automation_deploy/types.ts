@@ -39,6 +39,7 @@ export type AutomationDeployConfig = {
   repositoryUrl?: string;
   branch: string;
   allowedSigners: string[];
+  repositoryEncryptionKey?: string;
   pollIntervalSeconds: number;
   projectDir: string;
   dataDir: string;

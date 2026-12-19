@@ -29,6 +29,7 @@ export async function runAutomationDeployDaemon(
     repositoryUrl: stringOption(options.repository_url),
     branch: stringOption(options.repository_branch) ?? "main",
     allowedSigners,
+    repositoryEncryptionKey: stringOption(options.repository_encryption_key),
     pollIntervalSeconds: typeof options.poll_interval_seconds === "number" ? options.poll_interval_seconds : 60,
     projectDir: PROJECT_DIR,
     dataDir: DATA_DIR,

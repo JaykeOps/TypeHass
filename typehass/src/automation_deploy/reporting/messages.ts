@@ -1,6 +1,7 @@
 import type { DiscardedEdit } from "../project/discarded_edits.ts";
 import { ENTRYPOINT } from "../project/staging.ts";
 import { CREATE_POST_QUANTUM_KEY } from "../git/keys.ts";
+import { CREATE_REPOSITORY_ENCRYPTION_KEY, EXPORT_REPOSITORY_ENCRYPTION_KEY } from "../git/encryption.ts";
 
 const CREATE_SIGNING_KEY = `${CREATE_POST_QUANTUM_KEY} -C "typehass signing" -f ~/.ssh/typehass_signing`;
 
@@ -24,8 +25,36 @@ export function notConfiguredMessage(
     `   ${CREATE_SIGNING_KEY}`,
     "   ```",
     "",
-    "4. In the Add-on's options, set `repository_url` to the repository's SSH URL and list your signing key's public key under `allowed_signers`.",
-    "5. Restart the Add-on.",
+    "4. Create a Repository encryption key with git-crypt, which encrypts everything in the Automation repository, and print it base64-encoded:",
+    "",
+    "   ```",
+    `   ${CREATE_REPOSITORY_ENCRYPTION_KEY}`,
+    `   ${EXPORT_REPOSITORY_ENCRYPTION_KEY}`,
+    "   ```",
+    "",
+    "5. In the Add-on's options, set `repository_url` to the repository's SSH URL, list your signing key's public key under `allowed_signers`, and paste the base64 key into `repository_encryption_key`.",
+    "6. Restart the Add-on.",
+  ].join("\n");
+}
+
+export function repositoryEncryptionKeyMessage(problem: string): string {
+  return [
+    `${problem}, so TypeHass seeds nothing and runs no automations. Everything in the Automation repository is encrypted with git-crypt under this key. To create one:`,
+    "",
+    "1. On your machine, create the key with git-crypt and keep the file safe. You need it to unlock every clone:",
+    "",
+    "   ```",
+    `   ${CREATE_REPOSITORY_ENCRYPTION_KEY}`,
+    "   ```",
+    "",
+    "2. Print it base64-encoded:",
+    "",
+    "   ```",
+    `   ${EXPORT_REPOSITORY_ENCRYPTION_KEY}`,
+    "   ```",
+    "",
+    "3. Paste the output into the Add-on's `repository_encryption_key` option.",
+    "4. Restart the Add-on.",
   ].join("\n");
 }
 

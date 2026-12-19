@@ -2,6 +2,7 @@ import { errorMessage } from "../../addon.ts";
 import type { Logger } from "../../lib/ha_logger.ts";
 import { run } from "../system/command.ts";
 import { exists, ignoreNotFound } from "../system/fs.ts";
+import { ATTRIBUTES_FILE, ENCRYPTION_RULES } from "./encryption.ts";
 import { ADDON_SIGNING_KEY, addonKeyFile } from "./keys.ts";
 import type { Repository } from "./repository.ts";
 
@@ -68,6 +69,13 @@ export function createAddonCommitter(options: {
         if (present.length > 0) await indexGit("add", "-f", "--", ...present);
       } else {
         await indexGit("add", "-A");
+      }
+      if (parent === undefined) {
+        const attributes = await run("git", [`--git-dir=${repository.dir}`, "hash-object", "-w", "--stdin"], {
+          env,
+          stdin: ENCRYPTION_RULES,
+        });
+        await indexGit("update-index", "--add", "--cacheinfo", `100644,${attributes},${ATTRIBUTES_FILE}`);
       }
       const tree = await indexGit("write-tree");
       await Deno.remove(env.GIT_INDEX_FILE).catch(ignoreNotFound);

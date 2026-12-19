@@ -2,7 +2,8 @@
 
 TypeHass runs your Home Assistant automations, written in TypeScript, in a Deno
 daemon. You write the **Automation project** on your own machine and push it to
-a private git repository, the **Automation repository**. The Add-on polls that
+a private git repository, the **Automation repository**, encrypted with
+git-crypt under a key only you and the Add-on hold. The Add-on polls that
 repository, checks that every new commit is signed by one of your post-quantum
 SSH keys, type-checks it, and only then deploys it to `/config/typehass` and
 restarts. In the other direction, the Add-on commits the **SDK** and the entity
@@ -43,7 +44,8 @@ Because no repository is configured yet, the Add-on runs no automations, sets
 the deploy sensor to `not_configured` and raises a notification titled
 **TypeHass automation deploy** that shows the transport key and the
 `ssh-keygen -t mldsa44-ed25519` command that creates your post-quantum signing
-key (step 4). The Add-on also logs both public keys when it generates them, on
+key (step 4), and the `git-crypt keygen` command that creates the Repository
+encryption key (step 5). The Add-on also logs both public keys when it generates them, on
 this first start, and logs the transport key again on every start until the
 repository is configured; the line to copy is the one that says to add it as a
 deploy key.
@@ -115,7 +117,7 @@ Its public key, in `~/.ssh/typehass_signing.pub`, starts with
 adds about 5 KB to a commit.
 
 Tell Git to sign every commit in the repository with it. You configure this in
-the clone in step 7, or globally with `--global`:
+the clone in step 8, or globally with `--global`:
 
 ```sh
 git config gpg.format ssh
@@ -131,7 +133,38 @@ echo "you@example.com $(cat ~/.ssh/typehass_signing.pub)" >> ~/.ssh/allowed_sign
 git config gpg.ssh.allowedSignersFile ~/.ssh/allowed_signers
 ```
 
-### 5. Configure the Add-on
+### 5. Create the Repository encryption key
+
+Everything in the Automation repository except `.gitattributes` is encrypted
+with [git-crypt](https://github.com/AGWA/git-crypt) in symmetric mode, under a
+**Repository encryption key** that you create. The git host, and anyone who gets
+a copy of the repository, sees only ciphertext for your Automation project and
+the generated types. The key is AES-256 and is never wrapped with public-key
+cryptography, so it holds up against quantum computers. Encryption is
+mandatory: without a key the Add-on seeds nothing and runs no automations.
+
+Install git-crypt 0.7 or newer on your machine (`apt install git-crypt`,
+`brew install git-crypt`, or the TypeHass dev shell from step 4), then create
+the key:
+
+```sh
+git-crypt keygen ~/typehass-repository.key
+```
+
+Keep `~/typehass-repository.key` safe, for example in your password manager. You
+need it to unlock every clone, and anyone who has it and a copy of the
+repository can read all of it. Never commit it.
+
+Export it base64-encoded, to paste into the Add-on's options in step 6:
+
+```sh
+base64 < ~/typehass-repository.key | tr -d '\n'
+```
+
+There is no way to change the key of an existing repository. A new key means a
+new, empty Automation repository, which the Add-on seeds from what is deployed.
+
+### 6. Configure the Add-on
 
 On the Add-on's **Configuration** tab, set:
 
@@ -145,6 +178,15 @@ On the Add-on's **Configuration** tab, set:
   own keys. The signing key is ignored there, so it never approves a deploy;
   the transport key is an Ed25519 key, so listing it is reported as a
   non-post-quantum key (below).
+- `repository_encryption_key`: the base64 output from step 5. It is shown
+  hidden. The Add-on keeps the key in its private data and uses it to encrypt
+  everything it commits and to decrypt what it deploys.
+
+If `repository_encryption_key` is empty or isn't a git-crypt key, the Add-on
+seeds nothing and runs no automations. The deploy sensor shows `not_configured`
+with the detail `No repository encryption key is set.` or
+`The repository encryption key is not a git-crypt key.`, and the notification
+shows the commands from step 5.
 
 Save and restart the Add-on. On the first connection it trusts and remembers the
 git host's SSH host key.
@@ -171,14 +213,25 @@ _Verified_, because they may not support ML-DSA signatures yet. That doesn't
 matter: the Add-on checks every signature itself, and the git host's badge never
 decides what is deployed.
 
-### 6. Let the Add-on seed the repository
+### 7. Let the Add-on seed the repository
 
 As soon as it starts, the Add-on commits the current contents of
 `/config/typehass` to the empty branch as
 `chore(typehass): seed the Automation repository from Home Assistant`, signed
 with its signing key and authored by
 `TypeHass <typehass@users.noreply.invalid>`. The seed holds `sdk/`, `deno.json`,
-`tsconfig.json` and, if you already had one, your Automation project. The deploy
+`tsconfig.json` and, if you already had one, your Automation project, all
+encrypted, plus a plaintext `.gitattributes` that switches encryption on:
+
+```text
+* filter=git-crypt diff=git-crypt
+.gitattributes !filter !diff
+```
+
+Don't change `.gitattributes`. The Add-on keeps the same rules in its own copy
+of the repository and encrypts everything it commits whatever the repository's
+`.gitattributes` says. On Home Assistant, `/config/typehass` holds the
+decrypted files and no `.gitattributes`. The deploy
 sensor shows `ok` with the seed commit as `deployed_commit`. Nothing is
 restarted, because the seed is what is already running.
 
@@ -190,12 +243,17 @@ it from `/config/typehass` (see
 On a fresh install there is no `main.ts` yet, so the sensor goes to
 `load_failed` once the Add-on has started. That clears with your first deploy.
 
-### 7. Clone and protect the branch
+### 8. Clone, unlock and protect the branch
 
 ```sh
 git clone git@github.com:you/typehass-automations.git
 cd typehass-automations
+git-crypt unlock ~/typehass-repository.key
 ```
+
+Until you unlock it, the clone holds ciphertext. `git-crypt unlock` decrypts the
+files in place and sets the clone up to encrypt what you commit. Unlock every
+clone, on every machine, with the same key file.
 
 Run the `git config` commands from step 4 here if you didn't use `--global`.
 
@@ -214,7 +272,7 @@ Don't enable **Require a pull request before merging**: the Add-on pushes its
 SDK commits straight to the branch.
 
 Don't enable **Require signed commits** either. GitHub accepts a commit under
-that rule only if it shows as _Verified_, and as step 5 says, it may not verify
+that rule only if it shows as _Verified_, and as step 6 says, it may not verify
 post-quantum signatures at all, yours included. Even where it does, it verifies
 a signature only when the key is registered as a signing key on a GitHub account
 whose verified email is the commit's committer email. The Add-on commits as
@@ -223,7 +281,7 @@ rule would reject the seed and every SDK commit. You don't need the rule: the
 Add-on checks every signature itself, against your `allowed_signers`, and
 GitHub's verification never decides what is deployed.
 
-### 8. Make your first deploy
+### 9. Make your first deploy
 
 Write `main.ts` (see [Writing automations](#writing-automations)), commit it
 signed, and push:
@@ -265,15 +323,19 @@ of truth. This is a breaking change.
    (`ssh-keygen -t mldsa44-ed25519`) and set Git up to sign with it (step 4).
    Only `ssh-mldsa44-ed25519` keys can approve a deploy: an RSA, ECDSA, Ed25519
    or FIDO key you sign with today can't be listed.
-6. **Configure the Add-on** with the repository and your post-quantum public key
-   (step 5), then restart it.
+6. **Create a Repository encryption key** with git-crypt (step 5). The seed is
+   encrypted, so the git host never sees your existing Automation project in
+   plaintext. Then **configure the Add-on** with the repository, your
+   post-quantum public key and the base64 encryption key (step 6), then restart
+   it.
 7. The Add-on seeds the repository with your current `/config/typehass` and
    records the seed as deployed, so your automations keep running without you
    signing anything.
-8. **Clone the repository and protect the branch** (step 7). From now on, change
-   the Automation project in the repository and push signed commits. Changes
-   made on Home Assistant (Samba, SSH, the File Editor) are overwritten by the
-   next deploy and listed in the discarded-edits notification.
+8. **Clone the repository, unlock it and protect the branch** (step 8). From
+   now on, change the Automation project in the repository and push signed
+   commits. Changes made on Home Assistant (Samba, SSH, the File Editor) are
+   overwritten by the next deploy and listed in the discarded-edits
+   notification.
 
 ## Writing automations
 
@@ -378,15 +440,15 @@ own commits on top of it, it must be signed by one of your allowed keys.
 attributes are `deployed_commit` (the commit running now), `candidate_commit`
 (the commit that was tried, when it differs) and `detail`.
 
-| State               | Meaning                                                                                                                                                                                 | What to do                                                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ok`                | `deployed_commit` is deployed and loaded.                                                                                                                                               | Nothing.                                                                                                                   |
-| `not_configured`    | No `repository_url`, no `allowed_signers`, or a non-post-quantum key under `allowed_signers` (`detail` starts with `Allowed signers must be post-quantum`). No automations run.                | Follow the setup steps above. For a non-post-quantum key, replace it with a post-quantum key (step 4).                            |
-| `fetch_failed`      | The Add-on couldn't fetch the repository, or couldn't push the seed: network, wrong URL, missing or read-only deploy key, a deleted repository, or the configured branch doesn't exist. | Read `detail`. The previous deploy keeps running; the state clears on the next good fetch.                                 |
-| `unsigned_commit`   | A commit since the last deploy isn't signed by an allowed key. `detail` names the commit and the key that signed it, if any.                                                            | Re-sign your commits, or add the key to `allowed_signers`. If you didn't push it, see [Remaining risks](#remaining-risks). |
-| `history_rewritten` | The last deployed commit is no longer in the branch's history (force-push, or reset to an older commit).                                                                                | If you did it, [accept the rewrite](#accepting-a-history-rewrite).                                                         |
-| `check_failed`      | `deno check main.ts` failed for `candidate_commit`. The notification has the errors.                                                                                                    | Fix the errors and push.                                                                                                   |
-| `load_failed`       | `deployed_commit` was deployed but threw while loading, so no automations are running. The Add-on keeps polling.                                                                        | Fix it and push. There is no automatic rollback.                                                                           |
+| State               | Meaning                                                                                                                                                                                                               | What to do                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`                | `deployed_commit` is deployed and loaded.                                                                                                                                                                             | Nothing.                                                                                                                        |
+| `not_configured`    | No `repository_url`, no `allowed_signers`, a non-post-quantum key under `allowed_signers` (`detail` starts with `Allowed signers must be post-quantum`), or no valid `repository_encryption_key`. No automations run. | Follow the setup steps above. For a non-post-quantum key, replace it with a post-quantum key (step 4). For the key, see step 5. |
+| `fetch_failed`      | The Add-on couldn't fetch the repository, or couldn't push the seed: network, wrong URL, missing or read-only deploy key, a deleted repository, or the configured branch doesn't exist.                               | Read `detail`. The previous deploy keeps running; the state clears on the next good fetch.                                      |
+| `unsigned_commit`   | A commit since the last deploy isn't signed by an allowed key. `detail` names the commit and the key that signed it, if any.                                                                                          | Re-sign your commits, or add the key to `allowed_signers`. If you didn't push it, see [Remaining risks](#remaining-risks).      |
+| `history_rewritten` | The last deployed commit is no longer in the branch's history (force-push, or reset to an older commit).                                                                                                              | If you did it, [accept the rewrite](#accepting-a-history-rewrite).                                                              |
+| `check_failed`      | `deno check main.ts` failed for `candidate_commit`. The notification has the errors.                                                                                                                                  | Fix the errors and push.                                                                                                        |
+| `load_failed`       | `deployed_commit` was deployed but threw while loading, so no automations are running. The Add-on keeps polling.                                                                                                      | Fix it and push. There is no automatic rollback.                                                                                |
 
 Every state except `ok` raises a persistent notification with the id
 `typehass_automation_deploy`, and the next `ok` dismisses it. A separate
@@ -401,12 +463,13 @@ change of state.
 
 ## Options
 
-| Option                  | Default | Description                                                                             |
-| ----------------------- | ------- | --------------------------------------------------------------------------------------- |
-| `repository_url`        |         | SSH URL of the Automation repository.                                                   |
-| `repository_branch`     | `main`  | The branch to deploy from and publish the SDK to.                                       |
-| `allowed_signers`       | `[]`    | Post-quantum SSH public keys (`ssh-mldsa44-ed25519`) whose signatures approve a deploy. |
-| `poll_interval_seconds` | `60`    | How often to fetch the repository. At least 10.                                         |
+| Option                      | Default | Description                                                                             |
+| --------------------------- | ------- | --------------------------------------------------------------------------------------- |
+| `repository_url`            |         | SSH URL of the Automation repository.                                                   |
+| `repository_branch`         | `main`  | The branch to deploy from and publish the SDK to.                                       |
+| `allowed_signers`           | `[]`    | Post-quantum SSH public keys (`ssh-mldsa44-ed25519`) whose signatures approve a deploy. |
+| `repository_encryption_key` |         | The Repository encryption key, made by `git-crypt keygen`, base64-encoded. Required.    |
+| `poll_interval_seconds`     | `60`    | How often to fetch the repository. At least 10.                                         |
 
 ## Remaining risks
 

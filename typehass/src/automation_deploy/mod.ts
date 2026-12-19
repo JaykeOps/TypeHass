@@ -2,6 +2,12 @@ import { errorMessage } from "../addon.ts";
 import { createLogger } from "../lib/ha_logger.ts";
 import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
+import {
+  configureEncryption,
+  CREATE_REPOSITORY_ENCRYPTION_KEY,
+  decodeRepositoryEncryptionKey,
+  EXPORT_REPOSITORY_ENCRYPTION_KEY,
+} from "./git/encryption.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
 import {
   ADDON_TRANSPORT_KEY,
@@ -13,7 +19,11 @@ import {
   signersFilesIn,
   writeSignersFiles,
 } from "./git/keys.ts";
-import { nonPostQuantumSignersMessage, notConfiguredMessage } from "./reporting/messages.ts";
+import {
+  nonPostQuantumSignersMessage,
+  notConfiguredMessage,
+  repositoryEncryptionKeyMessage,
+} from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
 import { createReporter } from "./reporting/reporter.ts";
 import { openRepository } from "./git/repository.ts";
@@ -45,9 +55,12 @@ export function createAutomationDeploy(
   const logger = config.logger ?? createLogger("automation-deploy");
   const repositoryUrl = config.repositoryUrl?.trim() || undefined;
   const nonPostQuantumKeys = nonPostQuantumKeysIn(config.allowedSigners);
+  const encryptionKey = decodeRepositoryEncryptionKey(config.repositoryEncryptionKey);
+  const hasSigners = config.allowedSigners.some((key) => keyOf(key) !== undefined);
   const configured = repositoryUrl !== undefined &&
     nonPostQuantumKeys.length === 0 &&
-    config.allowedSigners.some((key) => keyOf(key) !== undefined);
+    hasSigners &&
+    encryptionKey !== undefined;
 
   const repository = openRepository({
     dataDir: config.dataDir,
@@ -89,6 +102,7 @@ export function createAutomationDeploy(
     await Deno.mkdir(config.dataDir, { recursive: true });
     await ensureKeys(config.dataDir, logger);
     await repository.init();
+    if (encryptionKey) await configureEncryption(repository, config.dataDir, encryptionKey);
     await writeSignersFiles(signersFiles, config.allowedSigners, config.dataDir);
   }
 
@@ -104,6 +118,18 @@ export function createAutomationDeploy(
       return await reporter.report(
         { state: "not_configured", detail: `${mustBePostQuantum}; these are not: ${keys}.` },
         nonPostQuantumSignersMessage({ keys: nonPostQuantumKeys, transportKey }),
+      );
+    }
+    if (repositoryUrl !== undefined && hasSigners) {
+      const problem = config.repositoryEncryptionKey?.trim()
+        ? "The repository encryption key is not a git-crypt key"
+        : "No repository encryption key is set";
+      logger.warn(
+        `${problem}; nothing is seeded and no automations run. Create one with \`${CREATE_REPOSITORY_ENCRYPTION_KEY}\`, and paste the output of \`${EXPORT_REPOSITORY_ENCRYPTION_KEY}\` into repository_encryption_key.`,
+      );
+      return await reporter.report(
+        { state: "not_configured", detail: `${problem}.` },
+        repositoryEncryptionKeyMessage(problem),
       );
     }
     const missing = repositoryUrl === undefined

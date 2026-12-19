@@ -669,6 +669,8 @@ Deno.test("with no repository configured, nothing runs and the notification and 
   equal(message.includes(fx.addonTransport.publicKey), true);
   equal(message.includes(fx.addonSigning.publicKey), false);
   match(message, /deploy key with write access/);
+  match(message, /git-crypt keygen/);
+  match(message, /repository_encryption_key/);
   const warning = logger.messages("warn").join("\n");
   equal(warning.includes(fx.addonTransport.publicKey), true);
   equal(warning.includes(fx.addonSigning.publicKey), false);

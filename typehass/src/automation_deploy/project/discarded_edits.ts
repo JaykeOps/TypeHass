@@ -1,5 +1,6 @@
 import { bytesEqual, listFiles } from "../system/fs.ts";
 import { DENO_JSON, isManaged, mergedDenoJson } from "./managed_paths.ts";
+import { ATTRIBUTES_FILE } from "../git/encryption.ts";
 import type { Repository } from "../git/repository.ts";
 
 export type DiscardedEdit = {
@@ -14,14 +15,12 @@ export async function findEditsOnHomeAssistant(
 ): Promise<DiscardedEdit[]> {
   const expected = new Map<string, string>();
   for (const { mode, hash, path } of await repository.listTree(deployed)) {
-    if (isManaged(path) || path === DENO_JSON) continue;
+    if (!isProjectFile(path)) continue;
     if (mode === "100644" || mode === "100755") expected.set(path, hash);
   }
 
-  const actualPaths = (await listFiles(projectDir)).filter((path) => !isManaged(path) && path !== DENO_JSON);
-  const actualHashes = await repository.hashFiles(
-    actualPaths.map((path) => `${projectDir}/${path}`),
-  );
+  const actualPaths = (await listFiles(projectDir)).filter(isProjectFile);
+  const actualHashes = await repository.hashFiles(projectDir, actualPaths);
 
   const edits: DiscardedEdit[] = [];
   actualPaths.forEach((path, i) => {
@@ -54,7 +53,7 @@ export async function findFilesReplaced(
   const staged = new Set(await listFiles(stagingDir));
   const edits: DiscardedEdit[] = [];
   for (const path of await listFiles(projectDir)) {
-    if (isManaged(path) || path === DENO_JSON) continue;
+    if (!isProjectFile(path)) continue;
     if (!staged.has(path)) {
       edits.push({ path, change: "deleted" });
     } else if (
@@ -67,6 +66,10 @@ export async function findFilesReplaced(
     }
   }
   return byPath(edits);
+}
+
+function isProjectFile(path: string): boolean {
+  return !isManaged(path) && path !== DENO_JSON && path !== ATTRIBUTES_FILE;
 }
 
 function byPath(edits: DiscardedEdit[]): DiscardedEdit[] {

@@ -19,8 +19,7 @@ async function pullUserClone(fx: DeployFixture): Promise<void> {
 }
 
 async function publishedTypesSize(fx: DeployFixture): Promise<number> {
-  const blob = await fx.repository.remoteGit("rev-parse", `${fx.repository.branch}:sdk/generated/mod.ts`);
-  return Number(await fx.repository.remoteGit("cat-file", "-s", blob));
+  return (await fx.repository.remoteDecrypted("sdk/generated/mod.ts")).length;
 }
 
 function typesWithLights(count: number): string {
@@ -153,8 +152,7 @@ Deno.test("the padded types still type-check and export the same entity and serv
   await Deno.writeTextFile(fx.config.generatedTypesFile, NEW_GENERATED_TYPES);
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
 
-  const clone = `${fx.dir}/laptop`;
-  await fx.repository.git("clone", "-q", fx.repository.url, clone);
+  const clone = await fx.repository.cloneAndUnlock(`${fx.dir}/laptop`);
   const published = `${clone}/sdk/generated/mod.ts`;
   const result = await new Deno.Command(Deno.execPath(), {
     args: ["check", "--no-lock", "--no-config", published],
@@ -330,11 +328,11 @@ Deno.test("on the first deploy, a history of only Add-on commits down to the roo
   await using fx = await createDeployFixture();
   await fx.repository.commit(
     { "sdk/mod.ts": "export {};\n" },
-    { signWith: fx.addonSigning },
+    { signWith: fx.addonSigning, plaintext: true },
   );
   const tip = await fx.repository.commitAndPush(
     { "sdk/extra.ts": "export const extra = 1;\n" },
-    { signWith: fx.addonSigning },
+    { signWith: fx.addonSigning, plaintext: true },
   );
 
   await createAutomationDeploy(fx.config, fx.ha).deployNow();
@@ -383,8 +381,7 @@ Deno.test("after a git pull, a local editor resolves typehass and typehass/gener
   await Deno.writeTextFile(fx.config.generatedTypesFile, NEW_GENERATED_TYPES);
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
 
-  const clone = `${fx.dir}/laptop`;
-  await fx.repository.git("clone", "-q", fx.repository.url, clone);
+  const clone = await fx.repository.cloneAndUnlock(`${fx.dir}/laptop`);
   await Deno.writeTextFile(
     `${clone}/editor.ts`,
     `import type { TypeHassContext } from "typehass";

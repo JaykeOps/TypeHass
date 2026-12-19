@@ -17,28 +17,66 @@ const HERMETIC_GIT_ENV = {
   GIT_TERMINAL_PROMPT: "0",
 };
 
+async function execBytes(
+  command: string,
+  args: string[],
+  options: { cwd?: string; stdin?: Uint8Array } = {},
+): Promise<Uint8Array> {
+  const child = new Deno.Command(command, {
+    args,
+    cwd: options.cwd,
+    env: HERMETIC_GIT_ENV,
+    stdin: options.stdin === undefined ? "null" : "piped",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  if (options.stdin !== undefined) {
+    const writer = child.stdin.getWriter();
+    await writer.write(options.stdin);
+    await writer.close();
+  }
+  const output = await child.output();
+
+  if (!output.success) {
+    throw new Error(
+      `${command} ${args.join(" ")} failed: ${new TextDecoder().decode(output.stderr)}`,
+    );
+  }
+
+  return output.stdout;
+}
+
 async function exec(
   command: string,
   args: string[],
   options: { cwd?: string } = {},
 ): Promise<string> {
-  const output = await new Deno.Command(command, {
-    args,
-    cwd: options.cwd,
-    env: HERMETIC_GIT_ENV,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const decoder = new TextDecoder();
+  return new TextDecoder().decode(await execBytes(command, args, options)).trim();
+}
 
-  if (!output.success) {
-    throw new Error(
-      `${command} ${args.join(" ")} failed: ${decoder.decode(output.stderr)}`,
-    );
-  }
+export const ATTRIBUTES_FILE = ".gitattributes";
 
-  return decoder.decode(output.stdout).trim();
+export const ENCRYPTION_RULES = "* filter=git-crypt diff=git-crypt\n.gitattributes !filter !diff\n";
+
+const GIT_CRYPT_HEADER = new TextEncoder().encode("\0GITCRYPT\0");
+
+export function isGitCryptCiphertext(blob: Uint8Array): boolean {
+  return blob.length >= GIT_CRYPT_HEADER.length && GIT_CRYPT_HEADER.every((byte, i) => blob[i] === byte);
+}
+
+export type RepositoryEncryptionKey = {
+  file: string;
+  base64: string;
+};
+
+export async function createRepositoryEncryptionKey(file: string): Promise<RepositoryEncryptionKey> {
+  await Deno.mkdir(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+  await exec("git-crypt", ["keygen", file]);
+  return { file, base64: encodeBase64(await Deno.readFile(file)) };
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes));
 }
 
 export type SshKey = {
@@ -83,6 +121,7 @@ export type CommitOptions = {
   delete?: string[];
   symlinks?: Record<string, string>;
   message?: string;
+  plaintext?: boolean;
 };
 
 export class AutomationRepository {
@@ -91,19 +130,27 @@ export class AutomationRepository {
   private constructor(
     readonly remoteDir: string,
     readonly workDir: string,
+    readonly encryptionKey: RepositoryEncryptionKey,
   ) {}
 
-  static async create(dir: string): Promise<AutomationRepository> {
+  static async create(dir: string, encryptionKey: RepositoryEncryptionKey): Promise<AutomationRepository> {
     const remoteDir = `${dir}/remote.git`;
     const workDir = `${dir}/work`;
     await exec("git", ["init", "-q", "--bare", "-b", "main", remoteDir]);
     await exec("git", ["init", "-q", "-b", "main", workDir]);
-    const repository = new AutomationRepository(remoteDir, workDir);
+    const repository = new AutomationRepository(remoteDir, workDir, encryptionKey);
     await repository.git("config", "user.name", "Automation Author");
     await repository.git("config", "user.email", "author@test");
     await repository.git("config", "gpg.format", "ssh");
     await repository.git("remote", "add", "origin", repository.url);
+    await unlock(workDir, encryptionKey);
     return repository;
+  }
+
+  async cloneAndUnlock(dir: string): Promise<string> {
+    await exec("git", ["clone", "-q", this.url, dir]);
+    await exec("git-crypt", ["unlock", this.encryptionKey.file], { cwd: dir });
+    return dir;
   }
 
   get url(): string {
@@ -131,7 +178,11 @@ export class AutomationRepository {
       await Deno.remove(`${this.workDir}/${path}`, { recursive: true });
     }
 
-    await this.git("add", "-A");
+    if (!options.plaintext && !(ATTRIBUTES_FILE in files) && !options.delete?.includes(ATTRIBUTES_FILE)) {
+      await Deno.writeTextFile(`${this.workDir}/${ATTRIBUTES_FILE}`, ENCRYPTION_RULES);
+    }
+
+    await this.git(...(options.plaintext ? ["-c", "filter.git-crypt.clean=cat"] : []), "add", "-A");
     await this.git(
       ...signingArgs(options.signWith),
       "commit",
@@ -201,8 +252,26 @@ export class AutomationRepository {
     return paths.split("\n").filter(Boolean).sort();
   }
 
-  remoteFile(path: string, ref = this.branch): Promise<string> {
-    return this.remoteGit("show", `${ref}:${path}`);
+  async remoteBlob(path: string, ref = this.branch): Promise<Uint8Array> {
+    return await execBytes("git", ["--git-dir", this.remoteDir, "cat-file", "blob", `${ref}:${path}`]);
+  }
+
+  async remotePaths(ref = this.branch): Promise<string[]> {
+    const listing = await this.remoteGit("ls-tree", "-r", "--name-only", "-z", ref);
+    return listing.split("\0").filter(Boolean).sort();
+  }
+
+  async remoteDecrypted(path: string, ref = this.branch): Promise<Uint8Array> {
+    const blob = await this.remoteBlob(path, ref);
+    if (path === ATTRIBUTES_FILE) return blob;
+    if (!isGitCryptCiphertext(blob)) {
+      throw new Error(`${path} at ${ref} reached the git host in plaintext`);
+    }
+    return await execBytes("git-crypt", ["smudge", `--key-file=${this.encryptionKey.file}`], { stdin: blob });
+  }
+
+  async remoteFile(path: string, ref = this.branch): Promise<string> {
+    return new TextDecoder().decode(await this.remoteDecrypted(path, ref)).trimEnd();
   }
 
   async pushDuringNextPush(): Promise<void> {
@@ -229,6 +298,14 @@ env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM
     await this.push();
     return sha;
   }
+}
+
+async function unlock(workDir: string, key: RepositoryEncryptionKey): Promise<void> {
+  const git = (...args: string[]) => exec("git", args, { cwd: workDir });
+  await git("config", "filter.git-crypt.clean", `git-crypt clean --key-file=${key.file}`);
+  await git("config", "filter.git-crypt.smudge", `git-crypt smudge --key-file=${key.file}`);
+  await git("config", "filter.git-crypt.required", "true");
+  await git("config", "diff.git-crypt.textconv", `git-crypt diff --key-file=${key.file}`);
 }
 
 function signingArgs(key: SshKey | undefined): string[] {
@@ -430,6 +507,7 @@ export type DeployFixture = {
   ha: FakeHomeAssistant;
   projectDir: string;
   user: SshKey;
+  encryptionKey: RepositoryEncryptionKey;
   addonSigning: SshKey;
   addonTransport: SshKey;
   attacker: SshKey;
@@ -451,7 +529,8 @@ export async function createDeployFixture(): Promise<DeployFixture> {
     createSshKey(keysDir, "attacker", "mldsa44-ed25519"),
     createSshKey(keysDir, "non-post-quantum-attacker", "ed25519"),
   ]);
-  const repository = await AutomationRepository.create(dir);
+  const encryptionKey = await createRepositoryEncryptionKey(`${keysDir}/repository.key`);
+  const repository = await AutomationRepository.create(dir, encryptionKey);
   const projectDir = `${dir}/project`;
   const generatedTypesFile = `${dir}/typegen/mod.ts`;
   await Deno.mkdir(projectDir);
@@ -466,6 +545,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
     ha: new FakeHomeAssistant(),
     projectDir,
     user,
+    encryptionKey,
     addonSigning,
     addonTransport,
     attacker,
@@ -475,6 +555,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
       repositoryUrl: repository.url,
       branch: repository.branch,
       allowedSigners: [user.publicKey],
+      repositoryEncryptionKey: encryptionKey.base64,
       pollIntervalSeconds: 3600,
       projectDir,
       dataDir,

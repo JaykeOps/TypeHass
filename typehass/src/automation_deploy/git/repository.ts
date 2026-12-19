@@ -21,7 +21,7 @@ export type Repository = {
   treeOf(sha: string): Promise<string>;
   listTree(sha: string): Promise<TreeEntry[]>;
   showFile(sha: string, path: string): Promise<string>;
-  hashFiles(paths: string[]): Promise<string[]>;
+  hashFiles(workTree: string, paths: string[]): Promise<string[]>;
   checkoutInto(dir: string, sha: string): Promise<void>;
 };
 
@@ -121,16 +121,15 @@ export function openRepository(options: {
         return { mode, hash, path };
       });
     },
-    showFile: (sha, path) => git("show", `${sha}:${path}`),
-    async hashFiles(paths) {
+    showFile: (sha, path) => git("cat-file", "--filters", `${sha}:${path}`),
+    async hashFiles(workTree, paths) {
       if (paths.length === 0) return [];
       const hashes = await run("git", [
-        "-C",
-        dir,
+        `--git-dir=${dir}`,
+        `--work-tree=${workTree}`,
         "hash-object",
-        "--no-filters",
         "--stdin-paths",
-      ], { env, stdin: paths.map((path) => `${path}\n`).join("") });
+      ], { env, cwd: workTree, stdin: paths.map((path) => `${path}\n`).join("") });
       return hashes.split("\n");
     },
     async checkoutInto(target, sha) {

@@ -281,7 +281,73 @@ rule would reject the seed and every SDK commit. You don't need the rule: the
 Add-on checks every signature itself, against your `allowed_signers`, and
 GitHub's verification never decides what is deployed.
 
-### 9. Make your first deploy
+### 9. Install the Clone guard
+
+The git host can serve a commit that switches encryption off, so that your next
+commit would go up in plaintext. The Clone guard stops that. Run this script
+once in every clone, from the clone's directory after unlocking it. Copy it from
+this guide, never from the repository. It needs only git and git-crypt.
+
+The script keeps the encryption rules in the clone's own `.git/info/attributes`,
+which beat any `.gitattributes` the host serves, makes `git add` fail rather
+than store a file unencrypted, and installs a pre-push hook. The hook refuses a
+push, naming the commit and the file, if any outgoing commit changes
+`.gitattributes`, holds a symbolic link, a nested `.gitattributes` or a file
+that isn't encrypted, or adds a file that doesn't decrypt with your key.
+
+<!-- clone-guard-setup-script -->
+
+```sh
+set -eu
+install_hook() {
+  hook=$(git rev-parse --git-path "hooks/$1")
+  mkdir -p "$(dirname "$hook")"
+  cat >"$hook"
+  chmod +x "$hook"
+}
+
+attributes=$(git rev-parse --git-path info/attributes)
+mkdir -p "$(dirname "$attributes")"
+printf '%s\n' '* filter=git-crypt diff=git-crypt' '.gitattributes !filter !diff' >"$attributes"
+git config filter.git-crypt.required true
+
+install_hook pre-push <<'HOOK'
+#!/bin/sh
+set -eu
+refuse() {
+  echo "Clone guard: refusing to push $1: $2" >&2
+  exit 1
+}
+rules=$(git hash-object --no-filters "$(git rev-parse --git-path info/attributes)")
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case $local_sha in *[!0]*) ;; *) continue ;; esac
+  known=$(git rev-parse -q --verify "$remote_sha^{commit}" || true)
+  new=" $(git rev-list --objects "$local_sha" --not --remotes="$1" $known | cut -d' ' -f1 | tr '\n' ' ') "
+  for commit in $(git rev-list "$local_sha" --not --remotes="$1" $known); do
+    [ "$(git rev-parse -q --verify "$commit:.gitattributes" || true)" = "$rules" ] ||
+      refuse "$commit" ".gitattributes isn't the encryption rules"
+    git ls-tree -r --full-tree "$commit" | while read -r mode type blob path; do
+      case $path in
+        .gitattributes) continue ;;
+        */.gitattributes) refuse "$commit" "$path is a nested attributes file" ;;
+      esac
+      case $mode in
+        100644 | 100755) ;;
+        *) refuse "$commit" "$path isn't a regular file" ;;
+      esac
+      [ "$(git cat-file blob "$blob" | od -An -tx1 -N10 | tr -d ' \n')" = 00474954435259505400 ] ||
+        refuse "$commit" "$path isn't encrypted"
+      case $new in *" $blob "*)
+        git cat-file blob "$blob" | git-crypt smudge >/dev/null 2>&1 ||
+          refuse "$commit" "$path doesn't decrypt with this clone's key"
+      esac
+    done || exit 1
+  done
+done
+HOOK
+```
+
+### 10. Make your first deploy
 
 Write `main.ts` (see [Writing automations](#writing-automations)), commit it
 signed, and push:
@@ -331,7 +397,8 @@ of truth. This is a breaking change.
 7. The Add-on seeds the repository with your current `/config/typehass` and
    records the seed as deployed, so your automations keep running without you
    signing anything.
-8. **Clone the repository, unlock it and protect the branch** (step 8). From
+8. **Clone the repository, unlock it and protect the branch** (step 8), and
+   **install the Clone guard** in the clone (step 9). From
    now on, change the Automation project in the repository and push signed
    commits. Changes made on Home Assistant (Samba, SSH, the File Editor) are
    overwritten by the next deploy and listed in the discarded-edits

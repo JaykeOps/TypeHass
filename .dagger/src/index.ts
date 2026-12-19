@@ -68,7 +68,7 @@ export class Typehass {
         "deno",
         "test",
         "--import-map=import_map.json",
-        "--allow-run=git,git-crypt,ssh-keygen,deno",
+        "--allow-run=git,git-crypt,ssh-keygen,deno,sh",
         "--allow-env=PATH",
         "--allow-read",
         "--allow-write",

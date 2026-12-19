@@ -3,7 +3,7 @@ import type { Repository, TreeChange } from "./repository.ts";
 
 export type UnencryptedCommit = { commit: string; path: string; detail: string };
 
-type Candidate = UnencryptedCommit & { blob?: { hash: string; passes(blob: Uint8Array): boolean } };
+type SuspectChange = UnencryptedCommit & { clearedBy?: { blob: string; passes(blob: Uint8Array): boolean } };
 
 const GIT_CRYPT_HEADER = new TextEncoder().encode("\0GITCRYPT\0");
 const EXPECTED_ATTRIBUTES = new TextEncoder().encode(ENCRYPTION_RULES);
@@ -17,29 +17,33 @@ export async function findUnencryptedCommit(
   baseline: string | undefined,
   tip: string,
 ): Promise<UnencryptedCommit | undefined> {
-  const candidates = await listCandidates(repository, baseline, tip);
-  const prefixes = await readBlobPrefixes(repository, candidates.flatMap((candidate) => candidate.blob?.hash ?? []));
-  return candidates.find(({ blob }) => !blob || !blob.passes(prefixes.get(blob.hash)!));
+  const suspects = await listSuspectChanges(repository, baseline, tip);
+  const prefixes = await readBlobPrefixes(repository, suspects.flatMap((suspect) => suspect.clearedBy?.blob ?? []));
+  return suspects.find(({ clearedBy }) => !clearedBy || !clearedBy.passes(prefixes.get(clearedBy.blob)!));
 }
 
-async function listCandidates(repository: Repository, baseline: string | undefined, tip: string): Promise<Candidate[]> {
-  const candidates: Candidate[] = [];
+async function listSuspectChanges(
+  repository: Repository,
+  baseline: string | undefined,
+  tip: string,
+): Promise<SuspectChange[]> {
+  const suspects: SuspectChange[] = [];
   for (const { sha, parents, changes } of await repository.history(baseline, tip)) {
     if (parents.length === 0 && !changes.some((change) => change.path === ATTRIBUTES_FILE)) {
-      candidates.push(problem(sha, ATTRIBUTES_FILE, `has no attributes file ${ATTRIBUTES_FILE}`));
-      return candidates;
+      suspects.push(problem(sha, ATTRIBUTES_FILE, `has no attributes file ${ATTRIBUTES_FILE}`));
+      return suspects;
     }
     for (const change of changes) {
-      const candidate = check(sha, change);
-      if (!candidate) continue;
-      candidates.push(candidate);
-      if (!candidate.blob) return candidates;
+      const suspect = suspectChange(sha, change);
+      if (!suspect) continue;
+      suspects.push(suspect);
+      if (!suspect.clearedBy) return suspects;
     }
   }
-  return candidates;
+  return suspects;
 }
 
-function check(commit: string, change: TreeChange): Candidate | undefined {
+function suspectChange(commit: string, change: TreeChange): SuspectChange | undefined {
   const { path, mode, hash, deleted } = change;
   const isAttributesFile = path === ATTRIBUTES_FILE;
   if (deleted) return isAttributesFile ? problem(commit, path, `deletes the attributes file ${path}`) : undefined;
@@ -48,13 +52,13 @@ function check(commit: string, change: TreeChange): Candidate | undefined {
   if (isAttributesFile) {
     return {
       ...problem(commit, path, `changes the attributes file ${path}, which must hold exactly the encryption rules`),
-      blob: { hash, passes: (blob) => equalBytes(blob, EXPECTED_ATTRIBUTES) },
+      clearedBy: { blob: hash, passes: (blob) => equalBytes(blob, EXPECTED_ATTRIBUTES) },
     };
   }
   if (path.split("/").pop() === ATTRIBUTES_FILE) {
     return problem(commit, path, `has a nested attributes file at ${path}`);
   }
-  return { ...problem(commit, path, `has ${path} in plaintext`), blob: { hash, passes: hasGitCryptHeader } };
+  return { ...problem(commit, path, `has ${path} in plaintext`), clearedBy: { blob: hash, passes: hasGitCryptHeader } };
 }
 
 function problem(commit: string, path: string, what: string): UnencryptedCommit {

@@ -1,18 +1,12 @@
-/**
- * CI functions for the TypeHass Add-on.
- *
- * The `check` function is what every PR into master must pass: it proves the
- * Add-on is releasable without publishing anything.
- */
-import { argument, dag, Directory, func, object, Platform } from "@dagger.io/dagger";
+import { argument, Container, dag, Directory, func, object, Platform } from "@dagger.io/dagger";
 import { parse } from "yaml";
 
-const DENO_IMAGE = "denoland/deno:alpine-2.7.14";
+const NIX_IMAGE = "nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470";
 
-/** Add-on source directory, relative to the repository root. */
+const SIGNING_KEY_TYPE = "mldsa44-ed25519";
+
 const ADDON_DIR = "typehass";
 
-/** Home Assistant architecture names and the platforms their images are built for. */
 const ARCH_PLATFORMS: Record<string, Platform> = {
   amd64: "linux/amd64" as Platform,
   aarch64: "linux/arm64" as Platform,
@@ -20,13 +14,6 @@ const ARCH_PLATFORMS: Record<string, Platform> = {
 
 @object()
 export class Typehass {
-  /**
-   * Type-check, lint and test the Add-on source, then build the Add-on image
-   * for each architecture in its config.yaml `arch:`. Nothing is pushed.
-   *
-   * @param source Repository root. Defaults to the repository this module lives in.
-   * @param version Value passed as the BUILD_VERSION build argument.
-   */
   @func()
   async check(
     @argument({
@@ -35,8 +22,6 @@ export class Typehass {
     }) source: Directory,
     version = "dev",
   ): Promise<string> {
-    // Drop files the repository ignores (e.g. locally generated SDK files),
-    // so a local run sees the same files as a CI checkout.
     source = source.filter({ gitignore: true });
     const addon = source.directory(ADDON_DIR);
     const platforms = platformsOf(
@@ -44,22 +29,13 @@ export class Typehass {
     );
 
     await Promise.all([
-      this.verify(addon),
+      this.verify(source, addon),
       ...platforms.map((platform) => this.build(addon, platform, version)),
     ]);
 
     return `check passed: deno check, fmt, lint, test; built ${platforms.join(", ")} (BUILD_VERSION=${version})`;
   }
 
-  /**
-   * Lint the commit messages in `from..to` with commitlint, as the PR check
-   * on GitHub does for every commit in a PR. Run it before pushing:
-   * `dagger call lint-commits --from=origin/master`.
-   *
-   * @param source Repository root, with its git history. Defaults to the repository this module lives in.
-   * @param from The commit the range starts after, e.g. `origin/master`.
-   * @param to The last commit in the range.
-   */
   @func()
   async lintCommits(
     @argument({
@@ -72,11 +48,8 @@ export class Typehass {
     return await dag.commitlint().lintRange(source, from, to);
   }
 
-  /** Run deno check, fmt, lint and test on the Add-on source. */
-  private async verify(addon: Directory): Promise<void> {
-    await dag
-      .container()
-      .from(DENO_IMAGE)
+  private async verify(source: Directory, addon: Directory): Promise<void> {
+    await (await this.toolchain(source))
       .withEnvVariable("DENO_DIR", "/deno-dir")
       .withDirectory("/app", addon)
       .withWorkdir("/app")
@@ -84,16 +57,50 @@ export class Typehass {
       .withExec(["deno", "fmt", "--check", "src"])
       .withExec(["deno", "lint", "src"])
       .withExec([
+        "sh",
+        "-c",
+        'misplaced=$(find src -name "*_test.ts" ! -path "*/test/*"); ' +
+        'if [ -n "$misplaced" ]; then ' +
+        'echo "Move these tests into a test/ folder (see docs/development.md):"; ' +
+        'echo "$misplaced"; exit 1; fi',
+      ])
+      .withExec([
         "deno",
         "test",
         "--import-map=import_map.json",
+        "--allow-run=git,git-crypt,ssh-keygen,deno,sh",
+        "--allow-env=PATH",
+        "--allow-read",
+        "--allow-write",
         "--permit-no-files",
         "src",
       ])
       .sync();
   }
 
-  /** Build the Add-on image for one platform without pushing it. */
+  private async toolchain(source: Directory): Promise<Container> {
+    const withToolchain = dag
+      .container()
+      .from(NIX_IMAGE)
+      .withEnvVariable("NIX_CONFIG", "experimental-features = nix-command flakes")
+      .withFile("/flake/flake.nix", source.file("flake.nix"))
+      .withFile("/flake/flake.lock", source.file("flake.lock"))
+      .withExec(["nix", "build", "path:/flake#ci-toolchain", "--out-link", "/toolchain-path"]);
+    const toolchainPath = (await withToolchain.withExec(["cat", "/toolchain-path"]).stdout()).trim();
+
+    return withToolchain
+      .withEnvVariable("PATH", `${toolchainPath}:\${PATH}`, { expand: true })
+      .withExec([
+        "sh",
+        "-c",
+        "ssh -V; git --version; git-crypt --version; deno --version | head -n 1; " +
+        `if ! ssh-keygen -q -t ${SIGNING_KEY_TYPE} -N "" -f /tmp/toolchain-probe; then ` +
+        `echo "This OpenSSH can't create ${SIGNING_KEY_TYPE} keys, which Automation deploys need (ADR 0002)." >&2; ` +
+        'echo "Check the openssh that flake.lock pins." >&2; exit 1; fi; ' +
+        "rm -f /tmp/toolchain-probe /tmp/toolchain-probe.pub",
+      ]);
+  }
+
   private async build(
     addon: Directory,
     platform: Platform,
@@ -108,10 +115,6 @@ export class Typehass {
   }
 }
 
-/**
- * The platforms to build: one per architecture in the Add-on's config.yaml
- * `arch:`, the same list the release builds images for.
- */
 function platformsOf(configText: string): Platform[] {
   const { arch } = (parse(configText) ?? {}) as { arch?: unknown };
   if (!Array.isArray(arch) || arch.length === 0) {

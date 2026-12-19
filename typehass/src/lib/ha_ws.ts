@@ -19,6 +19,8 @@ type StateChangedHandler<E extends EntityId> = (
   event: StateChangedEvent<E>,
 ) => void;
 
+export type EventHandler = (data: unknown) => void;
+
 export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
   private ws?: WebSocket;
   private nextId = 1;
@@ -30,7 +32,9 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
     StateChangedHandler<TEntityId>[]
   >();
 
-  private subscribedToStateChanges = false;
+  private eventHandlers = new Map<string, EventHandler[]>();
+
+  private subscribedEventTypes = new Set<string>();
 
   private constructor(
     private options: {
@@ -170,14 +174,24 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
   }
 
   private resubscribe() {
-    if (!this.subscribedToStateChanges) return;
+    for (const eventType of this.subscribedEventTypes) {
+      this.options.logger.info("Re-subscribing to events", { eventType });
+      this.sendSubscription(eventType);
+    }
+  }
 
-    this.options.logger.info("Re-subscribing to state_changed events");
+  private subscribe(eventType: string) {
+    if (this.subscribedEventTypes.has(eventType)) return;
 
+    this.subscribedEventTypes.add(eventType);
+    if (this.isConnected) this.sendSubscription(eventType);
+  }
+
+  private sendSubscription(eventType: string) {
     this.send({
       id: this.nextId++,
       type: "subscribe_events",
-      event_type: "state_changed",
+      event_type: eventType,
     });
   }
 
@@ -195,17 +209,21 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
       handlerCount: handlers.length,
     });
 
-    if (!this.subscribedToStateChanges) {
-      this.subscribedToStateChanges = true;
+    this.subscribe("state_changed");
+  }
 
-      if (this.isConnected) {
-        this.send({
-          id: this.nextId++,
-          type: "subscribe_events",
-          event_type: "state_changed",
-        });
-      }
-    }
+  onEvent(eventType: string, handler: EventHandler) {
+    const handlers = this.eventHandlers.get(eventType) ?? [];
+
+    handlers.push(handler);
+    this.eventHandlers.set(eventType, handlers);
+
+    this.options.logger.info("Registered event handler", {
+      eventType,
+      handlerCount: handlers.length,
+    });
+
+    this.subscribe(eventType);
   }
 
   callService(
@@ -282,12 +300,31 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
   private handleEvent(message: {
     event?: {
       event_type?: string;
-      data?: RawStateChangedEvent<TEntityId>;
+      data?: unknown;
     };
   }) {
-    if (message.event?.event_type !== "state_changed") return;
+    const eventType = message.event?.event_type;
+    if (eventType === undefined) return;
 
-    const raw = message.event.data;
+    for (const handler of this.eventHandlers.get(eventType) ?? []) {
+      try {
+        handler(message.event?.data);
+      } catch (error) {
+        this.options.logger.error("Event handler failed", {
+          eventType,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    if (eventType === "state_changed") {
+      this.handleStateChanged(
+        message.event?.data as RawStateChangedEvent<TEntityId> | undefined,
+      );
+    }
+  }
+
+  private handleStateChanged(raw: RawStateChangedEvent<TEntityId> | undefined) {
     if (!raw) return;
 
     const event: StateChangedEvent<TEntityId> = {

@@ -3,7 +3,7 @@ import type { AddonCommitter } from "./git/addon_commits.ts";
 import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
 import type { Repository } from "./git/repository.ts";
 import type { Verifier } from "./git/signatures.ts";
-import { findTipRefusal } from "./git/verified_tip.ts";
+import { findBaselineProblem, findTipRefusal } from "./git/verified_tip.ts";
 import { exists, removeIfPresent } from "./system/fs.ts";
 import { MANAGED_PATHS, type ManagedSources, writeManagedPaths } from "./project/managed_paths.ts";
 import { GENERATED_TYPES_PATH, padToSizeBucket } from "./project/padded_types.ts";
@@ -65,10 +65,8 @@ export async function publishManagedPaths(options: PublishOptions): Promise<void
 async function findUnverifiedReason(options: PublishOptions, tip: string): Promise<string | undefined> {
   const { repository } = options;
   const deployed = await options.deployedCommit.read();
-  if (deployed && !(await repository.hasCommit(deployed) && await repository.isAncestor(deployed, tip))) {
-    return `The last deployed commit ${deployed} is not an ancestor of ${tip}`;
-  }
-  return (await findTipRefusal(repository, options.verifier, deployed, tip))?.detail;
+  return await findBaselineProblem(repository, deployed, tip) ??
+    (await findTipRefusal(repository, options.verifier, deployed, tip))?.detail;
 }
 
 async function padGeneratedTypes(sourceDir: string): Promise<void> {

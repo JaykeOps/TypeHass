@@ -20,7 +20,7 @@ import type { Reporter } from "./reporting/reporter.ts";
 import type { Repository } from "./git/repository.ts";
 import { seed } from "./seed.ts";
 import type { Verifier } from "./git/signatures.ts";
-import { findTipRefusal } from "./git/verified_tip.ts";
+import { findBaselineProblem, findTipRefusal } from "./git/verified_tip.ts";
 import { check, stage } from "./project/staging.ts";
 import type { DeployRequest, DeployState, DeployStateUpdate, HomeAssistantPort } from "./types.ts";
 
@@ -161,18 +161,12 @@ export function createDeployer(options: {
     }
 
     let baseline = deployed;
-    const deployedKnown = deployed !== undefined &&
-      await repository.hasCommit(deployed);
-    if (
-      deployed &&
-      !(deployedKnown && await repository.isAncestor(deployed, tip))
-    ) {
+    const rewritten = await findBaselineProblem(repository, deployed, tip);
+    if (deployed && rewritten) {
       if (!request.acceptHistoryRewrite) {
         return await refuse(
           "history_rewritten",
-          deployedKnown
-            ? `The last deployed commit ${deployed} is not an ancestor of ${tip}`
-            : `The last deployed commit ${deployed} is missing from the Add-on's copy of the Automation repository, so ${tip} can't be verified from it`,
+          rewritten,
           historyRewrittenMessage({ tip, branch, deployed }),
         );
       }
@@ -223,6 +217,7 @@ export function createDeployer(options: {
       );
     }
 
+    const deployedKnown = deployed !== undefined && await repository.hasCommit(deployed);
     const discarded = deployed && deployedKnown
       ? await findEditsOnHomeAssistant(
         repository,

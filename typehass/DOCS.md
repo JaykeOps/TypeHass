@@ -19,6 +19,9 @@ deploy.
 - [Writing automations](#writing-automations)
 - [Deploying](#deploying)
 - [The deploy sensor](#the-deploy-sensor)
+- [What the git host can still see](#what-the-git-host-can-still-see)
+- [What the Clone guard doesn't cover](#what-the-clone-guard-doesnt-cover)
+- [Moving to a new key and repository](#moving-to-a-new-key-and-repository)
 - [Options](#options)
 - [Remaining risks](#remaining-risks)
 
@@ -56,9 +59,10 @@ even if you list it as an allowed signer.
 ### 2. Create an empty, private repository
 
 Create a new repository, for example `typehass-automations`, and make it
-**private**. The generated types in `sdk/generated/` list every entity in your
-house: every lock, alarm panel, camera and presence sensor. In a public
-repository that is an inventory for anyone to read.
+**private**. Its contents are encrypted (step 5), but its file names, commit
+messages, file sizes and the timing of its commits are not (see
+[What the git host can still see](#what-the-git-host-can-still-see), which also
+covers hosting it yourself).
 
 Leave it **empty**: don't add a README, a licence or a `.gitignore`. When the
 repository has no branches at all and the Add-on has never deployed anything, it
@@ -187,6 +191,13 @@ seeds nothing and runs no automations. The deploy sensor shows `not_configured`
 with the detail `No repository encryption key is set.` or
 `The repository encryption key is not a git-crypt key.`, and the notification
 shows the commands from step 5.
+
+Before you save, check the file names in `/config/typehass`. The seed (step 7)
+is pushed as soon as the Add-on restarts, and file names, unlike file contents,
+stay readable to the git host in the repository's history for good. Rename any
+file or directory whose name gives away a device, a room or a person, and update
+the imports that refer to it (see
+[What the git host can still see](#what-the-git-host-can-still-see)).
 
 Save and restart the Add-on. On the first connection it trusts and remembers the
 git host's SSH host key.
@@ -454,6 +465,10 @@ git fetch
 The accepted history must still pass the signature check. Accept only a rewrite
 you made yourself: anything else means the git host changed your history.
 
+The Clone guard protects only the clone it is installed in, and only what passes
+through it: see
+[What the Clone guard doesn't cover](#what-the-clone-guard-doesnt-cover).
+
 ### 10. Make your first deploy
 
 Write `main.ts` (see [Writing automations](#writing-automations)), commit it
@@ -467,6 +482,9 @@ git push
 
 Within `poll_interval_seconds` the Add-on deploys it, restarts, and the sensor
 shows `ok` with your commit as `deployed_commit`.
+
+The commit message is readable to the git host, like every file name, so keep
+device names out of both.
 
 ## Migrating from TypeHass 0.1
 
@@ -482,7 +500,11 @@ of truth. This is a breaking change.
    Assistant** notification. So either move secrets out of `/config/typehass`
    (keep them in Home Assistant and read them through it at runtime), or commit
    them deliberately, knowing they then live in the private repository and its
-   clones.
+   clones. While you're there, **rename files whose names give away a device,
+   a room or a person**, and update the imports that refer to them. The seed
+   encrypts file contents but not file names, and names stay in the
+   repository's history (see
+   [What the git host can still see](#what-the-git-host-can-still-see)).
 2. **Create an empty, private repository** (step 2 above). It must be empty so
    the Add-on seeds it with what you have today. If it already has commits,
    nothing is seeded and the first deploy needs the branch tip signed by one of
@@ -504,12 +526,15 @@ of truth. This is a breaking change.
 7. The Add-on seeds the repository with your current `/config/typehass` and
    records the seed as deployed, so your automations keep running without you
    signing anything.
-8. **Clone the repository, unlock it and protect the branch** (step 8), and
-   **install the Clone guard** in the clone (step 9). From
-   now on, change the Automation project in the repository and push signed
-   commits. Changes made on Home Assistant (Samba, SSH, the File Editor) are
-   overwritten by the next deploy and listed in the discarded-edits
-   notification.
+8. **Clone the repository, unlock it** with your key file **and protect the
+   branch** (step 8).
+9. **Install the Clone guard** in the clone (step 9), with your post-quantum
+   public key and the Add-on signing key, which the Add-on logs when it
+   generates it on its first start after the update. Install it in every clone
+   you make, on every machine. From now on, change the Automation project in
+   the repository and push signed commits. Changes made on Home Assistant
+   (Samba, SSH, the File Editor) are overwritten by the next deploy and listed
+   in the discarded-edits notification.
 
 ## Writing automations
 
@@ -640,9 +665,100 @@ Assistant and overwritten by a deploy (on the first deploy into a repository
 that wasn't seeded, every file the deploy overwrote or deleted); dismiss it
 yourself.
 
+For `unencrypted_commit`, the git host already has the file in plaintext. If it
+holds anything sensitive, treat it as exposed and
+[move to a new key and repository](#moving-to-a-new-key-and-repository).
+
 The sensor isn't stored by Home Assistant, so it is unknown after a Home
 Assistant restart until the Add-on sets it again: on its next start or the next
 change of state.
+
+## What the git host can still see
+
+git-crypt encrypts the contents of every file except `.gitattributes`. The git
+host, and anyone with a copy of the repository, can still read:
+
+- **File and directory names**, in every commit of the history.
+- **Commit messages**, and each commit's author, committer and dates.
+- **File sizes.** An encrypted file is 22 bytes longer than its plaintext.
+- **Timing**: when you push, and when the Add-on publishes the SDK, which it
+  does whenever your entities or services change.
+
+The Add-on gives away as little as it can: its file names and commit messages
+are fixed, and it pads the generated types to fixed size buckets, so their size
+doesn't tell which entity you just added. Your own names are up to you:
+
+- Keep device names, rooms and people out of file names, directory names and
+  commit messages. `lights.ts` and `Tune the evening scene` say less than
+  `garage_door_lock.ts` and `Unlock the back door when Anna gets home`.
+- Rename files before the first seed (step 6). A name that has reached the
+  repository stays in its history, and renaming it later doesn't take it back.
+
+Keep the repository private anyway, so that this metadata isn't public.
+
+To leave nothing at all on a third party, host the repository yourself, for
+example with Forgejo, Gitea or a plain SSH git server on a machine on your own
+network or on a tailnet that Home Assistant can reach. The Add-on needs an SSH
+URL and a key with write access, as in step 3. Set up the equivalent of step 8's
+branch protection; on a plain git server, run
+`git config receive.denyNonFastForwards true` and
+`git config receive.denyDeletes true` in the bare repository.
+
+## What the Clone guard doesn't cover
+
+The Clone guard (step 9) checks what passes through the clone it's installed in.
+It can't help with:
+
+- **`git push --no-verify`**, which skips the pre-push hook, so nothing stops a
+  plaintext file or a changed `.gitattributes` from going up. Don't use it in
+  the Automation repository.
+- **A clone without the Clone guard.** `git clone` doesn't copy hooks or
+  `.git/info/attributes`, so every new clone, on every machine, is unprotected
+  until you run the script in it.
+- **Edits through the git host's web UI or API.** Anything you type there, a
+  file, a commit message or an issue, reaches the host in plaintext. The Add-on
+  and the Clone guard refuse such commits, because you didn't sign them, but by
+  then the host has already seen them.
+- **A git host that stops serving new commits.** The Clone guard and the Add-on
+  check every commit they're served, but neither can tell that the host is
+  holding commits back, such as yours from another machine or the Add-on's SDK
+  publishes, or showing the Add-on an older branch than it shows you. To spot
+  it, compare your clone with the deploy sensor: after `git fetch`,
+  `git rev-parse origin/main` should match `deployed_commit` once the next poll
+  has run. A sensor that stays on an older commit than the one you pushed,
+  without a refusal, means the Add-on isn't being served what you are.
+
+## Moving to a new key and repository
+
+There is no way to change the key of an existing repository, and anyone who has
+the old key and a copy of the repository can read all of its history. If you
+suspect the Repository encryption key has leaked, for example through a
+readable backup (see [Remaining risks](#remaining-risks)) or a lost machine with
+an unlocked clone, or a sensitive file was refused as `unencrypted_commit`, move
+to a new key and a new repository. That protects everything you commit from
+then on.
+
+1. **Create a new, empty, private repository** (step 2).
+2. **Create a new Repository encryption key** (step 5), replacing the old key
+   file.
+3. **Uninstall and reinstall the Add-on.** That deletes its private data: the
+   old key, its transport and signing keys, and its record of the last deploy,
+   so that it seeds the new repository instead of waiting for a branch there.
+   `/config/typehass` is kept, and holds the last deployed commit. No
+   automations run until you finish the next step. If the Add-on has never
+   deployed a commit, for example after `unencrypted_commit` on a first deploy,
+   skip the reinstall and only change the options in the next step.
+4. **Add its new transport key as a deploy key** on the new repository
+   (step 3), and **configure the Add-on** with the new `repository_url`, your
+   `allowed_signers` and the new key (step 6). It seeds the new repository with
+   what was deployed and keeps running it.
+5. **Clone the new repository, unlock it with the new key and protect the
+   branch** (step 8), and **install the Clone guard** with the new Add-on
+   signing key (step 9). Copy over any work you hadn't deployed yet, without
+   the old `.git` directory, and commit it again.
+6. **Delete the old repository** on the git host, its clones and the old key
+   file. That can't take back copies someone already made, but it leaves fewer
+   of them.
 
 ## Options
 
@@ -659,10 +775,17 @@ change of state.
 Signatures mean a stolen git-host account, a stolen deploy key or a leaked Home
 Assistant backup can't get code running in your house. Some risks remain:
 
-- **Home Assistant backups contain the Add-on's keys.** The Add-on's private
-  data, including its transport key and its signing key, is part of every Home
-  Assistant backup. Someone with a backup can push to the repository. They can't
-  deploy, but:
+- **Home Assistant backups contain the Add-on's keys and the Repository
+  encryption key.** The Add-on's private data and options, including its
+  transport key, its signing key and `repository_encryption_key`, are part of
+  every Home Assistant backup. Backups are encrypted by default, so this matters
+  only for a readable one: a backup whose encryption was turned off, one
+  downloaded through Home Assistant's UI, which decrypts it, or one whose
+  emergency kit leaked. Someone with a readable backup can push to the
+  repository. They can't deploy, but:
+  - They can **read the Automation repository**, history included: the
+    transport key fetches it and the Repository encryption key decrypts it.
+    [Move to a new key and repository](#moving-to-a-new-key-and-repository).
   - They can **stall deploys** by pushing commits the Add-on refuses: the sensor
     shows `unsigned_commit` for a commit you didn't make. Every commit since the
     last deploy must be signed, so to recover you remove their commits:
@@ -684,8 +807,10 @@ Assistant backup can't get code running in your house. Some risks remain:
   grants everything: a commit can start an unrestricted `deno` subprocess, and
   it can read the Add-on's private data in `/data`, including its SSH keys.
   Signing a commit, or a dependency it pins, is trusting it with your house.
-- **The repository must stay private.** The generated types list every entity in
-  your house.
+- **The git host sees the repository's metadata**: file names, commit messages,
+  sizes and timing. Keep the repository private, and keep names that give away
+  your house out of it (see
+  [What the git host can still see](#what-the-git-host-can-still-see)).
 - **A deploy that passes `deno check` can still fail when it loads**, and it is
   live: no automations run until you push a fix.
 - **Anyone who can fire events in Home Assistant can trigger a deploy**, or

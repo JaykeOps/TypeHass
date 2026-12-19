@@ -18,11 +18,11 @@ function assertRefused(pushed: CommandResult, commit: string, path: string): voi
 
 const SECRET = "export const lights = 'secret';\n";
 
-Deno.test("with the Clone guard, a new file is committed encrypted after the host empties the attributes file", () =>
+Deno.test("with the Clone guard, a new file is committed encrypted after a signed commit empties the attributes file", () =>
   withHost(async (host) => {
     const clone = await host.clone("laptop");
     await clone.installCloneGuard();
-    await host.injectCommit({ ".gitattributes": "" });
+    await host.injectCommit({ ".gitattributes": "" }, host.keys.user);
 
     await clone.pullRebase();
     await clone.commit({ "lights.ts": SECRET });
@@ -30,11 +30,11 @@ Deno.test("with the Clone guard, a new file is committed encrypted after the hos
     ok(isGitCryptCiphertext(await clone.storedBlob("lights.ts")));
   }));
 
-Deno.test("the downgrade: after the host empties the attributes file, the user's pull and push leaves no plaintext on the host", () =>
+Deno.test("the downgrade: after a signed commit empties the attributes file, the user's pull and push leaves no plaintext on the host", () =>
   withHost(async (host) => {
     const clone = await host.clone("laptop");
     await clone.installCloneGuard();
-    await host.injectCommit({ ".gitattributes": "" });
+    await host.injectCommit({ ".gitattributes": "" }, host.keys.user);
 
     await clone.pullRebase();
     const commit = await clone.commit({ "lights.ts": SECRET });

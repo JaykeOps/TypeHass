@@ -37,8 +37,8 @@ its private data directory, each with its own job:
   repository as its deploy key in step 3. It is Ed25519 because git hosts don't
   accept post-quantum keys for logging in yet.
 - The **signing key** (`ssh-mldsa44-ed25519 AAAA... typehass`) only signs the
-  Add-on's own commits: the seed and the SDK publishes. It needs no setup: you
-  don't add it to the git host or to your options.
+  Add-on's own commits: the seed and the SDK publishes. You don't add it to the
+  git host or to your options, only to the Clone guard in step 9.
 
 Because no repository is configured yet, the Add-on runs no automations, sets
 the deploy sensor to `not_configured` and raises a notification titled
@@ -284,9 +284,10 @@ GitHub's verification never decides what is deployed.
 ### 9. Install the Clone guard
 
 The git host can serve a commit that switches encryption off, so that your next
-commit would go up in plaintext. The Clone guard stops that. Run this script
-once in every clone, from the clone's directory after unlocking it. Copy it from
-this guide, never from the repository. It needs only git and git-crypt.
+commit would go up in plaintext, or slip commits nobody signed under yours. The
+Clone guard stops both. Run this script once in every clone, from the clone's
+directory after unlocking it. Copy it from this guide, never from the
+repository. It needs only git, git-crypt and the OpenSSH from step 4.
 
 The script keeps the encryption rules in the clone's own `.git/info/attributes`,
 which beat any `.gitattributes` the host serves, makes `git add` fail rather
@@ -295,10 +296,29 @@ push, naming the commit and the file, if any outgoing commit changes
 `.gitattributes`, holds a symbolic link, a nested `.gitattributes` or a file
 that isn't encrypted, or adds a file that doesn't decrypt with your key.
 
+It also installs a reference-transaction hook, which checks every commit before
+`git fetch` or `git pull` moves `origin/main`. Each new commit must be signed by
+one of your Allowed signers, or be a single-parent commit signed by the Add-on
+signing key that changes only `sdk/` and `tsconfig.json`. The seed, the first
+commit, may be signed by the Add-on signing key. Otherwise the fetch fails,
+naming the commit and the reason, and `origin/main` stays where it was. When
+the script runs, it checks the clone's whole history the same way.
+
+Before running the script, set the keys it trusts: the same keys as
+`allowed_signers` in step 6, one per line, and the Add-on signing key, from the
+Add-on log line `Generated the Add-on signing key, which signs only the Add-on's own commits: ...`:
+
+```sh
+export TYPEHASS_ALLOWED_SIGNERS="$(cat ~/.ssh/typehass_signing.pub)"
+export TYPEHASS_ADDON_SIGNING_KEY='ssh-mldsa44-ed25519 AAAA... typehass'
+```
+
 <!-- clone-guard-setup-script -->
 
 ```sh
 set -eu
+: "${TYPEHASS_ALLOWED_SIGNERS:?Set it to your Allowed signers, one public key per line}"
+: "${TYPEHASS_ADDON_SIGNING_KEY:?Set it to the Add-on signing key from the Add-on log}"
 install_hook() {
   hook=$(git rev-parse --git-path "hooks/$1")
   mkdir -p "$(dirname "$hook")"
@@ -310,6 +330,11 @@ attributes=$(git rev-parse --git-path info/attributes)
 mkdir -p "$(dirname "$attributes")"
 printf '%s\n' '* filter=git-crypt diff=git-crypt' '.gitattributes !filter !diff' >"$attributes"
 git config filter.git-crypt.required true
+
+guard=$(git rev-parse --git-path clone-guard)
+mkdir -p "$guard"
+printf '%s\n' "$TYPEHASS_ALLOWED_SIGNERS" | sed '/^ *$/d; s/^/allowed /' >"$guard/allowed_signers"
+printf 'typehass %s\n' "$TYPEHASS_ADDON_SIGNING_KEY" >"$guard/addon_signers"
 
 install_hook pre-push <<'HOOK'
 #!/bin/sh
@@ -345,7 +370,83 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   done
 done
 HOOK
+
+install_hook reference-transaction <<'HOOK'
+#!/bin/sh
+set -eu
+case $1 in prepared | committed) ;; *) exit 0 ;; esac
+guard=$(git rev-parse --git-path clone-guard)
+refuse() {
+  echo "Clone guard: refusing to fetch $1: $2" >&2
+  exit 1
+}
+status() {
+  git -c gpg.ssh.allowedSignersFile="$guard/$1" log -1 --format=%G? "$2"
+}
+while read -r old new ref; do
+  case $ref in refs/remotes/*/HEAD) continue ;; refs/remotes/*) ;; *) continue ;; esac
+  case $new in *[!0]*) ;; *) continue ;; esac
+  verified=$guard/$ref
+  accepted=$(git config typehass.acceptRewrite || true)
+  if [ "$1" = committed ]; then
+    mkdir -p "$(dirname "$verified")"
+    echo "$new" >"$verified"
+    [ "$new" != "$accepted" ] || git config --unset typehass.acceptRewrite
+    continue
+  fi
+  last=$(cat "$verified" 2>/dev/null || true)
+  if [ -n "$last" ] && ! git merge-base --is-ancestor "$last" "$new" && [ "$new" != "$accepted" ] &&
+    [ -z "$(git for-each-ref --points-at "$new" refs/heads)" ]; then
+    refuse "$new" "it rewrites ${ref#refs/remotes/}, last verified at $last"
+  fi
+  for commit in $(git rev-list "$new" --not $last); do
+    signed=$(status allowed_signers "$commit")
+    [ "$signed" != G ] || continue
+    [ "$(status addon_signers "$commit")" = G ] || case $signed in
+      N) refuse "$commit" "it isn't signed" ;;
+      *) refuse "$commit" "it's signed by a key that isn't an Allowed signer" ;;
+    esac
+    case $(git log -1 --format=%P "$commit" | wc -w) in
+      0) continue ;;
+      1) ;;
+      *) refuse "$commit" "it's a merge signed by the Add-on" ;;
+    esac
+    git diff-tree -r --name-only --no-commit-id --no-renames "$commit" | while read -r path; do
+      case $path in
+        sdk/* | tsconfig.json) ;;
+        *) refuse "$commit" "it's signed by the Add-on but changes $path" ;;
+      esac
+    done || exit 1
+  done
+done
+HOOK
+
+tips=$(git for-each-ref --format='%(objectname) %(objectname) %(refname)' refs/remotes)
+printf '%s\n' "$tips" | "$(git rev-parse --git-path hooks/reference-transaction)" prepared
+printf '%s\n' "$tips" | "$(git rev-parse --git-path hooks/reference-transaction)" committed
 ```
+
+To change the trusted keys later, run the script again with the new values.
+
+The hook also refuses a fetch that rewrites `origin/main` rather than adding to
+it, such as the host rolling the branch back to an older commit:
+
+```text
+Clone guard: refusing to fetch <commit>: it rewrites origin/main, last verified at <commit>
+```
+
+Your own force-push from this clone goes through on its own. If you rewrote the
+branch from another machine, inspect the new history with
+`git log <commit>`, where `<commit>` is the first one the message names (the
+fetch already downloaded it), and accept it once:
+
+```sh
+git config typehass.acceptRewrite <commit>
+git fetch
+```
+
+The accepted history must still pass the signature check. Accept only a rewrite
+you made yourself: anything else means the git host changed your history.
 
 ### 10. Make your first deploy
 

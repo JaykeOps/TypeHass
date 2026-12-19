@@ -2,8 +2,10 @@ import {
   ATTRIBUTES_FILE,
   AutomationRepository,
   createRepositoryEncryptionKey,
+  createSshKey,
   type Files,
   isGitCryptCiphertext,
+  type SshKey,
 } from "../../automation_deploy/test/fixtures.ts";
 
 export const SETUP_GUIDE = new URL("../../../DOCS.md", import.meta.url).pathname;
@@ -77,17 +79,45 @@ export async function setupScript(): Promise<string> {
   return `${block[1]}\n`;
 }
 
+export type HostKeys = {
+  user: SshKey;
+  addonSigning: SshKey;
+  attacker: SshKey;
+};
+
 export class GitHost {
   private constructor(
     readonly dir: string,
     readonly repository: AutomationRepository,
+    readonly keys: HostKeys,
   ) {}
 
   static async create(dir: string, seed: Files = { "main.ts": "export const seeded = true;\n" }): Promise<GitHost> {
-    const key = await createRepositoryEncryptionKey(`${dir}/keys/typehass-repository.key`);
-    const repository = await AutomationRepository.create(`${dir}/host`, key);
-    await repository.commitAndPush(seed, { message: "Seed" });
-    return new GitHost(dir, repository);
+    const [encryptionKey, user, addonSigning, attacker] = await Promise.all([
+      createRepositoryEncryptionKey(`${dir}/keys/typehass-repository.key`),
+      createSshKey(`${dir}/keys`, "user", "mldsa44-ed25519"),
+      createSshKey(`${dir}/keys`, "addon-signing", "mldsa44-ed25519"),
+      createSshKey(`${dir}/keys`, "attacker", "mldsa44-ed25519"),
+    ]);
+    const repository = await AutomationRepository.create(`${dir}/host`, encryptionKey);
+    await repository.commitAndPush(seed, { message: "Seed", signWith: addonSigning });
+    return new GitHost(dir, repository, { user, addonSigning, attacker });
+  }
+
+  async pushFromAnotherMachine(files: Files, signWith: SshKey): Promise<string> {
+    await this.repository.git("fetch", "-q", "origin");
+    await this.repository.git("reset", "-q", "--hard", `origin/${this.repository.branch}`);
+    return await this.repository.commitAndPush(files, { signWith });
+  }
+
+  async rewriteFromAnotherMachine(base: string, files: Files, signWith: SshKey): Promise<string> {
+    await this.repository.git("fetch", "-q", "origin");
+    await this.repository.git("reset", "-q", "--hard", base);
+    return await this.repository.commitAndPush(files, { signWith });
+  }
+
+  async resetBranch(sha: string): Promise<void> {
+    await this.repository.remoteGit("update-ref", `refs/heads/${this.repository.branch}`, sha);
   }
 
   get url(): string {
@@ -98,7 +128,7 @@ export class GitHost {
     return this.repository.remoteGit("rev-parse", this.repository.branch);
   }
 
-  async injectCommit(files: Record<string, string | Uint8Array>, message = "Update automations"): Promise<string> {
+  async injectCommit(files: Record<string, string | Uint8Array>, signWith?: SshKey): Promise<string> {
     const env = { GIT_INDEX_FILE: `${this.dir}/host-index` };
     const git = async (args: string[], stdin?: Uint8Array) =>
       (await runOrThrow("git", ["--git-dir", this.repository.remoteDir, ...args], { env, stdin })).stdout;
@@ -110,9 +140,21 @@ export class GitHost {
       await git(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`]);
     }
     const tree = await git(["write-tree"]);
-    const commit = await git(
-      ["-c", "user.name=Git Host", "-c", "user.email=host@test", "commit-tree", tree, "-p", parent, "-m", message],
-    );
+    const signing = signWith ? ["-c", "gpg.format=ssh", "-c", `user.signingkey=${signWith.privateKeyFile}`] : [];
+    const commit = await git([
+      "-c",
+      "user.name=Git Host",
+      "-c",
+      "user.email=host@test",
+      ...signing,
+      "commit-tree",
+      ...(signWith ? ["-S"] : []),
+      tree,
+      "-p",
+      parent,
+      "-m",
+      "Update automations",
+    ]);
     await git(["update-ref", `refs/heads/${this.repository.branch}`, commit, parent]);
     await Deno.remove(env.GIT_INDEX_FILE);
     return commit;
@@ -139,6 +181,9 @@ export class GitHost {
     const clone = new UserClone(dir, this);
     await clone.git("config", "user.name", "Automation Author");
     await clone.git("config", "user.email", "author@test");
+    await clone.git("config", "gpg.format", "ssh");
+    await clone.git("config", "user.signingkey", this.keys.user.privateKeyFile);
+    await clone.git("config", "commit.gpgsign", "true");
     if (options.unlock) {
       await runOrThrow("git-crypt", ["unlock", this.repository.encryptionKey.file], { cwd: dir });
     }
@@ -151,8 +196,20 @@ export class UserClone {
 
   constructor(readonly dir: string, readonly host: GitHost) {}
 
+  async tryInstallCloneGuard(): Promise<CommandResult> {
+    return await run("sh", ["-s"], {
+      cwd: this.dir,
+      stdin: new TextEncoder().encode(await setupScript()),
+      env: {
+        TYPEHASS_ALLOWED_SIGNERS: this.host.keys.user.publicKey,
+        TYPEHASS_ADDON_SIGNING_KEY: this.host.keys.addonSigning.publicKey,
+      },
+    });
+  }
+
   async installCloneGuard(): Promise<void> {
-    await runOrThrow("sh", ["-s"], { cwd: this.dir, stdin: new TextEncoder().encode(await setupScript()) });
+    const installed = await this.tryInstallCloneGuard();
+    if (!installed.success) throw new Error(`the Clone guard setup script failed: ${installed.stderr}`);
   }
 
   tryGit(...args: string[]): Promise<CommandResult> {
@@ -201,6 +258,18 @@ export class UserClone {
 
   push(): Promise<CommandResult> {
     return this.tryGit("push", "origin", `HEAD:${this.branch}`);
+  }
+
+  forcePush(): Promise<CommandResult> {
+    return this.tryGit("push", "--force", "origin", `HEAD:${this.branch}`);
+  }
+
+  fetch(): Promise<CommandResult> {
+    return this.tryGit("fetch", "origin");
+  }
+
+  remoteTrackingTip(): Promise<string> {
+    return this.git("rev-parse", `refs/remotes/origin/${this.branch}`);
   }
 
   async pullRebase(): Promise<void> {

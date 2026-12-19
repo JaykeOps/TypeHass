@@ -33,12 +33,16 @@ The user's own TypeScript code that the **Add-on** runs: a single entrypoint, ev
 _Avoid_: Automations folder, scripts, config
 
 **Automation repository**:
-The remote git repository that the user and the **Add-on** share. The user pushes the **Automation project** to it; the **Add-on** publishes the **SDK** to it and takes **Automation deploys** from it. It is the only source of truth for the **Automation project**, and the **Add-on** runs no automations until one is configured.
+The remote git repository that the user and the **Add-on** share. The user pushes the **Automation project** to it; the **Add-on** publishes the **SDK** to it and takes **Automation deploys** from it. It is the only source of truth for the **Automation project**, and the **Add-on** runs no automations until one is configured. Everything in it is encrypted with its **Repository encryption key**.
 _Avoid_: Config repo, TypeHass repository, remote
 
 **Automation deploy**:
 The **Add-on** bringing a new commit of the **Automation repository** into service: replacing the **Automation project** on Home Assistant with that commit's and restarting the automations. Only work signed by an **Allowed signer** is ever deployed; anything else is refused and the previous deploy keeps running.
 _Avoid_: Sync, push, upload, Release
+
+**Clone guard**:
+The protections the user installs once on each of their clones of the **Automation repository**. They stop anything leaving the clone unencrypted, and stop the user building on history that the git host injected or rewrote. It never comes from the **Automation repository** itself.
+_Avoid_: Hooks, local check, pull check
 
 ### Keys
 
@@ -57,6 +61,10 @@ _Avoid_: Add-on key, deploy key
 **Add-on transport key**:
 The **Add-on**'s own key that logs it in to the git host hosting the **Automation repository**. It signs nothing.
 _Avoid_: Deploy key (except as the name of the git host's field it is pasted into), Add-on key
+
+**Repository encryption key**:
+The secret key that encrypts the contents of one **Automation repository**, created by the user and held both on the user's machine and by the **Add-on**. An **Automation repository** keeps the same one for its whole life: replacing the key means starting a new **Automation repository**.
+_Avoid_: Repository key, encryption key, git-crypt key, Add-on key
 
 **Add-on commit**:
 A commit in the **Automation repository** signed by the **Add-on signing key** that changes only what the **Add-on** publishes there, never the **Automation project**.

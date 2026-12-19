@@ -321,20 +321,23 @@ set -eu
 : "${TYPEHASS_ADDON_SIGNING_KEY:?Set it to the Add-on signing key from the Add-on log}"
 install_hook() {
   hook=$(git rev-parse --git-path "hooks/$1")
-  mkdir -p "$(dirname "$hook")"
-  cat >"$hook"
+  mkdir -p "${hook%/*}"
+  while IFS= read -r line; do printf '%s\n' "$line"; done >"$hook"
   chmod +x "$hook"
 }
 
 attributes=$(git rev-parse --git-path info/attributes)
-mkdir -p "$(dirname "$attributes")"
+mkdir -p "${attributes%/*}"
 printf '%s\n' '* filter=git-crypt diff=git-crypt' '.gitattributes !filter !diff' >"$attributes"
 git config filter.git-crypt.required true
 
 guard=$(git rev-parse --git-path clone-guard)
 mkdir -p "$guard"
-printf '%s\n' "$TYPEHASS_ALLOWED_SIGNERS" | sed '/^ *$/d; s/^/allowed /' >"$guard/allowed_signers"
+printf '%s\n' "$TYPEHASS_ALLOWED_SIGNERS" | while read -r key; do
+  [ -z "$key" ] || printf 'allowed %s\n' "$key"
+done >"$guard/allowed_signers"
 printf 'typehass %s\n' "$TYPEHASS_ADDON_SIGNING_KEY" >"$guard/addon_signers"
+[ -f "$guard/probe.key" ] || git-crypt keygen "$guard/probe.key" >/dev/null
 
 install_hook pre-push <<'HOOK'
 #!/bin/sh
@@ -344,10 +347,11 @@ refuse() {
   exit 1
 }
 rules=$(git hash-object --no-filters "$(git rev-parse --git-path info/attributes)")
+probe=$(git rev-parse --git-path clone-guard/probe.key)
 while read -r local_ref local_sha remote_ref remote_sha; do
   case $local_sha in *[!0]*) ;; *) continue ;; esac
   known=$(git rev-parse -q --verify "$remote_sha^{commit}" || true)
-  new=" $(git rev-list --objects "$local_sha" --not --remotes="$1" $known | cut -d' ' -f1 | tr '\n' ' ') "
+  new=" $(echo $(git rev-list --objects --no-object-names "$local_sha" --not --remotes="$1" $known)) "
   for commit in $(git rev-list "$local_sha" --not --remotes="$1" $known); do
     [ "$(git rev-parse -q --verify "$commit:.gitattributes" || true)" = "$rules" ] ||
       refuse "$commit" ".gitattributes isn't the encryption rules"
@@ -360,7 +364,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         100644 | 100755) ;;
         *) refuse "$commit" "$path isn't a regular file" ;;
       esac
-      [ "$(git cat-file blob "$blob" | od -An -tx1 -N10 | tr -d ' \n')" = 00474954435259505400 ] ||
+      ! git cat-file blob "$blob" | git-crypt smudge --key-file="$probe" >/dev/null 2>&1 ||
         refuse "$commit" "$path isn't encrypted"
       case $new in *" $blob "*)
         git cat-file blob "$blob" | git-crypt smudge >/dev/null 2>&1 ||
@@ -375,6 +379,7 @@ install_hook reference-transaction <<'HOOK'
 #!/bin/sh
 set -eu
 case $1 in prepared | committed) ;; *) exit 0 ;; esac
+count() { echo $#; }
 guard=$(git rev-parse --git-path clone-guard)
 refuse() {
   echo "Clone guard: refusing to fetch $1: $2" >&2
@@ -389,12 +394,13 @@ while read -r old new ref; do
   verified=$guard/$ref
   accepted=$(git config typehass.acceptRewrite || true)
   if [ "$1" = committed ]; then
-    mkdir -p "$(dirname "$verified")"
+    mkdir -p "${verified%/*}"
     echo "$new" >"$verified"
     [ "$new" != "$accepted" ] || git config --unset typehass.acceptRewrite
     continue
   fi
-  last=$(cat "$verified" 2>/dev/null || true)
+  last=
+  [ ! -f "$verified" ] || read -r last <"$verified"
   if [ -n "$last" ] && ! git merge-base --is-ancestor "$last" "$new" && [ "$new" != "$accepted" ] &&
     [ -z "$(git for-each-ref --points-at "$new" refs/heads)" ]; then
     refuse "$new" "it rewrites ${ref#refs/remotes/}, last verified at $last"
@@ -406,7 +412,7 @@ while read -r old new ref; do
       N) refuse "$commit" "it isn't signed" ;;
       *) refuse "$commit" "it's signed by a key that isn't an Allowed signer" ;;
     esac
-    case $(git log -1 --format=%P "$commit" | wc -w) in
+    case $(count $(git log -1 --format=%P "$commit")) in
       0) continue ;;
       1) ;;
       *) refuse "$commit" "it's a merge signed by the Add-on" ;;

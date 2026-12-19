@@ -23,7 +23,7 @@ Confidentiality has to hold against a git host that attacks on purpose, as integ
 ## Consequences
 
 - **A shared secret now crosses.** Until now only public keys crossed between the user's machine and Home Assistant; now both hold the Repository encryption key. Both places already hold the plaintext. What the key adds: anyone with the key and a copy of the repository can read its whole history, and every later commit until the user moves to a new repository. The key sits in the Add-on's options, so it is in every Home Assistant backup.
-- **Setup gains a step.** Without a key the Add-on is `not_configured` and seeds nothing. This is part of v0.2.0's Breaking change.
+- **Setup gains a step.** Without a key the Add-on is `not_configured` and seeds nothing. This is part of v0.2.0's Breaking change. The `repository_encryption_key` option is declared optional in the Add-on's option schema, so that the Supervisor still starts the Add-on without it and the Add-on can show the `not_configured` guidance; the Add-on enforces the key at runtime.
 - **Plaintext history means a new repository.** A first deploy from a non-empty repository whose history holds any unencrypted file is refused. The user creates a new repository.
 - **The git host's web UI shows ciphertext.** Editing a file there commits plaintext, which the Add-on refuses to deploy, but the host already has it.
 - **Every clone needs git-crypt and the Clone guard.** The Clone guard doesn't cover:

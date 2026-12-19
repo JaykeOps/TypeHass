@@ -1,8 +1,10 @@
-export async function run(
-  command: string,
-  args: string[],
-  options: { env?: Record<string, string>; stdin?: string; cwd?: string } = {},
-): Promise<string> {
+type RunOptions = { env?: Record<string, string>; stdin?: string; cwd?: string };
+
+export async function run(command: string, args: string[], options: RunOptions = {}): Promise<string> {
+  return new TextDecoder().decode(await runForBytes(command, args, options)).trim();
+}
+
+export async function runForBytes(command: string, args: string[], options: RunOptions = {}): Promise<Uint8Array> {
   const child = new Deno.Command(command, {
     args,
     env: options.env,
@@ -17,11 +19,10 @@ export async function run(
     await writer.close();
   }
   const output = await child.output();
-  const decoder = new TextDecoder();
   if (!output.success) {
     throw new Error(
-      `${command} ${args.join(" ")} failed: ${decoder.decode(output.stderr).trim()}`,
+      `${command} ${args.join(" ")} failed: ${new TextDecoder().decode(output.stderr).trim()}`,
     );
   }
-  return decoder.decode(output.stdout).trim();
+  return output.stdout;
 }

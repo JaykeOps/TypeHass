@@ -1,8 +1,12 @@
-import { run } from "../system/command.ts";
+import { run, runForBytes } from "../system/command.ts";
 import { exists } from "../system/fs.ts";
 import { ADDON_TRANSPORT_KEY, addonKeyFile } from "./keys.ts";
 
 export type TreeEntry = { mode: string; hash: string; path: string };
+
+export type TreeChange = TreeEntry & { deleted: boolean };
+
+export type CommitChanges = { sha: string; parents: string[]; changes: TreeChange[] };
 
 export type Repository = {
   readonly dir: string;
@@ -20,6 +24,8 @@ export type Repository = {
   changedPaths(sha: string): Promise<string[]>;
   treeOf(sha: string): Promise<string>;
   listTree(sha: string): Promise<TreeEntry[]>;
+  history(baseline: string | undefined, tip: string): Promise<CommitChanges[]>;
+  readBlobs(hashes: string[]): Promise<Uint8Array[]>;
   showFile(sha: string, path: string): Promise<string>;
   hashFiles(workTree: string, paths: string[]): Promise<string[]>;
   checkoutInto(dir: string, sha: string): Promise<void>;
@@ -120,6 +126,56 @@ export function openRepository(options: {
         const [mode, , hash] = meta.split(" ");
         return { mode, hash, path };
       });
+    },
+    async history(baseline, tip) {
+      const revisions = await git(
+        "rev-list",
+        "--reverse",
+        "--topo-order",
+        "--parents",
+        baseline ? `${baseline}..${tip}` : tip,
+      );
+      const commits = revisions.split("\n").filter(Boolean).map((line): CommitChanges => {
+        const [sha, ...parents] = line.split(" ");
+        return { sha, parents, changes: [] };
+      });
+      if (commits.length === 0) return [];
+      const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+      const diffs = await run("git", ["-C", dir, "diff-tree", "--stdin", "-z", "-r", "--root", "-m", "--no-renames"], {
+        env,
+        stdin: commits.map((commit) => `${commit.sha}\n`).join(""),
+      });
+      const tokens = diffs.split("\0");
+      let current: CommitChanges | undefined;
+      for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (token === "") continue;
+        if (!token.startsWith(":")) {
+          current = bySha.get(token.split(" ")[0]);
+          continue;
+        }
+        const [, mode, , hash, status] = token.slice(1).split(" ");
+        current?.changes.push({ mode, hash, path: tokens[++i], deleted: status === "D" });
+      }
+      return commits;
+    },
+    async readBlobs(hashes) {
+      if (hashes.length === 0) return [];
+      const output = await runForBytes("git", ["-C", dir, "cat-file", "--batch"], {
+        env,
+        stdin: hashes.map((hash) => `${hash}\n`).join(""),
+      });
+      const blobs: Uint8Array[] = [];
+      let offset = 0;
+      for (const hash of hashes) {
+        const headerEnd = output.indexOf(0x0a, offset);
+        const [, type, size] = new TextDecoder().decode(output.subarray(offset, headerEnd)).split(" ");
+        if (type !== "blob") throw new Error(`${hash} is not a blob`);
+        const start = headerEnd + 1;
+        blobs.push(output.subarray(start, start + Number(size)));
+        offset = start + Number(size) + 1;
+      }
+      return blobs;
     },
     showFile: (sha, path) => git("cat-file", "--filters", `${sha}:${path}`),
     async hashFiles(workTree, paths) {

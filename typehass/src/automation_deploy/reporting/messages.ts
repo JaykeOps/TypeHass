@@ -119,6 +119,18 @@ export function unsignedCommitMessage(options: {
   }`;
 }
 
+export function unencryptedCommitMessage(options: {
+  tip: string;
+  detail: string;
+  fromLastDeploy: boolean;
+}): string {
+  const refused =
+    `Refused to deploy \`${options.tip}\`. ${options.detail}. The previous deploy keeps running.\n\nEverything in the Automation repository except its attributes file must be encrypted with git-crypt, with no symbolic links and no other attributes files. The git host already has this file in plaintext.`;
+  return options.fromLastDeploy
+    ? `${refused}\n\nEvery commit since the last deploy must be encrypted, so a later commit that fixes it isn't enough. Reset the branch to the deployed commit, commit your changes again from a clone with the Clone guard installed, and force-push. If the file holds anything sensitive, treat it as exposed and move to a new Repository encryption key and a new Automation repository.`
+    : `${refused}\n\nThe history of this Automation repository already exposes it, and rewriting the history can't take it back from the git host. Create a new, empty, private Automation repository, set \`repository_url\` to it, generate a new Repository encryption key, and restart the Add-on.`;
+}
+
 export function unstageableMessage(tip: string, reason: string): string {
   return `Refused to deploy \`${tip}\`: ${reason}. The previous deploy keeps running.`;
 }

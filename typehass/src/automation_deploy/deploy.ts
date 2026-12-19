@@ -2,6 +2,7 @@ import { errorMessage } from "../addon.ts";
 import type { Logger } from "../lib/ha_logger.ts";
 import type { AddonCommitter } from "./git/addon_commits.ts";
 import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
+import { findUnencryptedCommit } from "./git/encrypted_history.ts";
 import { findEditsOnHomeAssistant, findFilesReplaced } from "./project/discarded_edits.ts";
 import { removeIfPresent } from "./system/fs.ts";
 import type { ManagedSources } from "./project/managed_paths.ts";
@@ -10,6 +11,7 @@ import {
   discardedEditsMessage,
   fetchFailedMessage,
   historyRewrittenMessage,
+  unencryptedCommitMessage,
   unsignedCommitMessage,
   unstageableMessage,
 } from "./reporting/messages.ts";
@@ -172,6 +174,15 @@ export function createDeployer(options: {
           reason: unsigned,
           fromLastDeploy: baseline !== undefined,
         }),
+      );
+    }
+
+    const unencrypted = await findUnencryptedCommit(repository, baseline, tip);
+    if (unencrypted) {
+      return await refuse(
+        "unencrypted_commit",
+        unencrypted.detail,
+        unencryptedCommitMessage({ tip, detail: unencrypted.detail, fromLastDeploy: baseline !== undefined }),
       );
     }
 

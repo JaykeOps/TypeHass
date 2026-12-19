@@ -177,7 +177,7 @@ export const greeting: string = greet("house");
   );
 });
 
-Deno.test("a signed commit whose deno.json is a symbolic link is refused with check_failed, and the link target is untouched", async () => {
+Deno.test("a signed commit whose deno.json is a symbolic link is refused with unencrypted_commit, and the link target is untouched", async () => {
   await using fx = await createDeployFixture();
   const previous = await deployGoodCommit(fx);
   const outside = `${fx.dir}/outside.json`;
@@ -192,10 +192,10 @@ Deno.test("a signed commit whose deno.json is a symbolic link is refused with ch
   equal(await Deno.readTextFile(outside), '{ "untouched": true }\n');
   deepStrictEqual(await readTree(fx.projectDir), previous.tree);
   equal(fx.ha.restarts, 1);
-  equal(fx.ha.lastState?.state, "check_failed");
+  equal(fx.ha.lastState?.state, "unencrypted_commit");
   equal(fx.ha.lastState?.candidateCommit, tip);
-  match(fx.ha.lastState?.detail ?? "", /deno\.json is a symbolic link/);
-  match(fx.ha.lastNotification?.message ?? "", /deno\.json is a symbolic link/);
+  match(fx.ha.lastState?.detail ?? "", new RegExp(`${tip} has a symbolic link at deno\\.json`));
+  match(fx.ha.lastNotification?.message ?? "", new RegExp(`${tip} has a symbolic link at deno\\.json`));
 });
 
 Deno.test("a deploy replaces a symbolic link on Home Assistant without writing through it", async () => {

@@ -433,7 +433,7 @@ export type DeployFixture = {
   addonSigning: SshKey;
   addonTransport: SshKey;
   attacker: SshKey;
-  classicalAttacker: SshKey;
+  nonPostQuantumAttacker: SshKey;
   typegen: FakeTypegen;
   config: AutomationDeployConfig;
   start(deploy: AutomationDeploy): Promise<void>;
@@ -444,12 +444,12 @@ export async function createDeployFixture(): Promise<DeployFixture> {
   const dir = await Deno.makeTempDir({ prefix: "typehass-deploy-" });
   const keysDir = `${dir}/keys`;
   const dataDir = `${dir}/data`;
-  const [user, addonSigning, addonTransport, attacker, classicalAttacker] = await Promise.all([
+  const [user, addonSigning, addonTransport, attacker, nonPostQuantumAttacker] = await Promise.all([
     createSshKey(keysDir, "user", "mldsa44-ed25519"),
     createSshKey(dataDir, ADDON_SIGNING_KEY.file, ADDON_SIGNING_KEY.type),
     createSshKey(dataDir, ADDON_TRANSPORT_KEY.file, ADDON_TRANSPORT_KEY.type),
     createSshKey(keysDir, "attacker", "mldsa44-ed25519"),
-    createSshKey(keysDir, "classical-attacker", "ed25519"),
+    createSshKey(keysDir, "non-post-quantum-attacker", "ed25519"),
   ]);
   const repository = await AutomationRepository.create(dir);
   const projectDir = `${dir}/project`;
@@ -469,7 +469,7 @@ export async function createDeployFixture(): Promise<DeployFixture> {
     addonSigning,
     addonTransport,
     attacker,
-    classicalAttacker,
+    nonPostQuantumAttacker,
     typegen,
     config: {
       repositoryUrl: repository.url,

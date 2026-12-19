@@ -143,8 +143,8 @@ On the Add-on's **Configuration** tab, set:
   `~/.ssh/typehass_signing.pub`, which starts with `ssh-mldsa44-ed25519`. The
   Add-on deploys nothing until at least one is listed. Don't list the Add-on's
   own keys. The signing key is ignored there, so it never approves a deploy;
-  the transport key is an Ed25519 key, so listing it is reported as a classical
-  key (below).
+  the transport key is an Ed25519 key, so listing it is reported as a
+  non-post-quantum key (below).
 
 Save and restart the Add-on. On the first connection it trusts and remembers the
 git host's SSH host key.
@@ -163,7 +163,7 @@ ssh-keygen -t mldsa44-ed25519 -C "typehass signing" -f ~/.ssh/typehass_signing
 ```
 
 Replace every key it names with a post-quantum key (step 4), sign your commits
-with it, and restart the Add-on. A single classical key is enough to stop
+with it, and restart the Add-on. A single non-post-quantum key is enough to stop
 deploys, even when a post-quantum key is listed next to it.
 
 GitHub and GitLab may not show commits signed with a post-quantum key as
@@ -381,7 +381,7 @@ attributes are `deployed_commit` (the commit running now), `candidate_commit`
 | State               | Meaning                                                                                                                                                                                 | What to do                                                                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `ok`                | `deployed_commit` is deployed and loaded.                                                                                                                                               | Nothing.                                                                                                                   |
-| `not_configured`    | No `repository_url`, no `allowed_signers`, or a classical key under `allowed_signers` (`detail` starts with `Allowed signers must be post-quantum`). No automations run.                | Follow the setup steps above. For a classical key, replace it with a post-quantum key (step 4).                            |
+| `not_configured`    | No `repository_url`, no `allowed_signers`, or a non-post-quantum key under `allowed_signers` (`detail` starts with `Allowed signers must be post-quantum`). No automations run.                | Follow the setup steps above. For a non-post-quantum key, replace it with a post-quantum key (step 4).                            |
 | `fetch_failed`      | The Add-on couldn't fetch the repository, or couldn't push the seed: network, wrong URL, missing or read-only deploy key, a deleted repository, or the configured branch doesn't exist. | Read `detail`. The previous deploy keeps running; the state clears on the next good fetch.                                 |
 | `unsigned_commit`   | A commit since the last deploy isn't signed by an allowed key. `detail` names the commit and the key that signed it, if any.                                                            | Re-sign your commits, or add the key to `allowed_signers`. If you didn't push it, see [Remaining risks](#remaining-risks). |
 | `history_rewritten` | The last deployed commit is no longer in the branch's history (force-push, or reset to an older commit).                                                                                | If you did it, [accept the rewrite](#accepting-a-history-rewrite).                                                         |

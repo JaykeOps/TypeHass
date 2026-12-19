@@ -5,15 +5,15 @@ import { createDeployer, type Trigger } from "./deploy.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
 import {
   ADDON_TRANSPORT_KEY,
-  classicalKeysIn,
   CREATE_POST_QUANTUM_KEY,
   ensureKeys,
   keyOf,
+  nonPostQuantumKeysIn,
   readPublicKey,
   signersFilesIn,
   writeSignersFiles,
 } from "./git/keys.ts";
-import { classicalSignersMessage, notConfiguredMessage } from "./reporting/messages.ts";
+import { nonPostQuantumSignersMessage, notConfiguredMessage } from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
 import { createReporter } from "./reporting/reporter.ts";
 import { openRepository } from "./git/repository.ts";
@@ -44,9 +44,9 @@ export function createAutomationDeploy(
 ): AutomationDeploy {
   const logger = config.logger ?? createLogger("automation-deploy");
   const repositoryUrl = config.repositoryUrl?.trim() || undefined;
-  const classicalKeys = classicalKeysIn(config.allowedSigners);
+  const nonPostQuantumKeys = nonPostQuantumKeysIn(config.allowedSigners);
   const configured = repositoryUrl !== undefined &&
-    classicalKeys.length === 0 &&
+    nonPostQuantumKeys.length === 0 &&
     config.allowedSigners.some((key) => keyOf(key) !== undefined);
 
   const repository = openRepository({
@@ -95,15 +95,15 @@ export function createAutomationDeploy(
   async function reportNotConfigured(): Promise<void> {
     await prepare();
     const transportKey = await readPublicKey(config.dataDir, ADDON_TRANSPORT_KEY);
-    if (classicalKeys.length > 0) {
+    if (nonPostQuantumKeys.length > 0) {
       const mustBePostQuantum = "Allowed signers must be post-quantum";
-      const keys = classicalKeys.join(", ");
+      const keys = nonPostQuantumKeys.join(", ");
       logger.error(
-        `${mustBePostQuantum}; no automations run. Replace these Classical keys under allowed_signers with a key made by \`${CREATE_POST_QUANTUM_KEY}\`: ${keys}`,
+        `${mustBePostQuantum}; no automations run. Replace these non-post-quantum keys under allowed_signers with a key made by \`${CREATE_POST_QUANTUM_KEY}\`: ${keys}`,
       );
       return await reporter.report(
         { state: "not_configured", detail: `${mustBePostQuantum}; these are not: ${keys}.` },
-        classicalSignersMessage({ keys: classicalKeys, transportKey }),
+        nonPostQuantumSignersMessage({ keys: nonPostQuantumKeys, transportKey }),
       );
     }
     const missing = repositoryUrl === undefined

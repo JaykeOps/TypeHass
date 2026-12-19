@@ -46,9 +46,9 @@ _Avoid_: Sync, push, upload, Release
 A post-quantum public key the user lists whose signatures approve an **Automation deploy**. Neither of the **Add-on**'s own keys is ever one.
 _Avoid_: Allowed key, trusted key
 
-**Classical key**:
-A key the user lists that is not post-quantum, such as RSA, ECDSA, Ed25519 or a hardware-backed key of those kinds. It is never an **Allowed signer**, and listing one is a configuration error.
-_Avoid_: Legacy key, weak key
+**Non-post-quantum key**:
+A well-formed key the user lists that is not post-quantum, such as RSA, ECDSA, Ed25519 or a hardware-backed key of those kinds. It is never an **Allowed signer**, and listing one is a configuration error. A line that isn't a key at all is not one; it is ignored.
+_Avoid_: Classical key, invalid key, legacy key, weak key
 
 **Add-on signing key**:
 The **Add-on**'s own post-quantum key, which signs only **Add-on commits**.

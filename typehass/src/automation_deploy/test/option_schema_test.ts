@@ -39,7 +39,7 @@ Deno.test("the option schema accepts a composite mldsa44-ed25519 key", async () 
   equal(await supervisorAccepts(key.split(" ").slice(0, 2).join(" ")), true, "without a comment");
 });
 
-Deno.test("the option schema refuses Classical keys", async () => {
+Deno.test("the option schema refuses non-post-quantum keys", async () => {
   await using dir = await createKeysDir();
   for (const type of ["rsa", "ecdsa", "ed25519"] as const) {
     equal(await supervisorAccepts(await publicKeyOfType(dir.path, type)), false, type);

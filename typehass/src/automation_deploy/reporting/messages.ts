@@ -29,7 +29,7 @@ export function notConfiguredMessage(
   ].join("\n");
 }
 
-export function classicalSignersMessage(options: {
+export function nonPostQuantumSignersMessage(options: {
   keys: string[];
   transportKey: string;
 }): string {

@@ -76,7 +76,7 @@ export const POST_QUANTUM_KEY_TYPES: readonly string[] = ["ssh-mldsa44-ed25519"]
 
 export const CREATE_POST_QUANTUM_KEY = "ssh-keygen -t mldsa44-ed25519";
 
-export function classicalKeysIn(allowedSigners: string[]): string[] {
+export function nonPostQuantumKeysIn(allowedSigners: string[]): string[] {
   return allowedSigners
     .map((line) => line.trim())
     .filter((line) => {

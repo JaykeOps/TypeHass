@@ -15,10 +15,10 @@ async function userKey(fx: DeployFixture, type: SshKeyType): Promise<string> {
   return (await createSshKey(`${fx.dir}/keys`, `user-${type}`, type)).publicKey;
 }
 
-async function assertRefusedAsClassical(
+async function assertRefusedAsNonPostQuantum(
   fx: DeployFixture,
   allowedSigners: string[],
-  classical: string[],
+  nonPostQuantum: string[],
 ): Promise<void> {
   await fx.repository.commitAndPush({ "main.ts": VALID_ENTRYPOINT }, { signWith: fx.user });
   const logger = new RecordingLogger();
@@ -32,7 +32,7 @@ async function assertRefusedAsClassical(
   equal(fx.ha.restarts, 0);
   const message = fx.ha.lastNotification?.message ?? "";
   const log = logger.messages("error").join("\n");
-  for (const key of classical) {
+  for (const key of nonPostQuantum) {
     equal(message.includes(key), true, `the notification names ${key}`);
     equal(log.includes(key), true, `the error log names ${key}`);
   }
@@ -52,36 +52,36 @@ Deno.test("a commit signed with a listed mldsa44-ed25519 key deploys", async () 
   equal(fx.ha.restarts, 1);
 });
 
-Deno.test("a list holding only a classical key is not_configured and names the key", async () => {
+Deno.test("a list holding only a non-post-quantum key is not_configured and names the key", async () => {
   await using fx = await createDeployFixture();
-  const classical = await userKey(fx, "ed25519");
+  const nonPostQuantum = await userKey(fx, "ed25519");
 
-  await assertRefusedAsClassical(fx, [classical], [classical]);
+  await assertRefusedAsNonPostQuantum(fx, [nonPostQuantum], [nonPostQuantum]);
 });
 
-Deno.test("a classical key next to a composite key is not_configured, and only the classical key is named", async () => {
+Deno.test("a non-post-quantum key next to a composite key is not_configured, and only the non-post-quantum key is named", async () => {
   await using fx = await createDeployFixture();
-  const classical = await userKey(fx, "ed25519");
+  const nonPostQuantum = await userKey(fx, "ed25519");
 
-  await assertRefusedAsClassical(fx, [fx.user.publicKey, classical], [classical]);
+  await assertRefusedAsNonPostQuantum(fx, [fx.user.publicKey, nonPostQuantum], [nonPostQuantum]);
   equal(fx.ha.lastNotification?.message.includes(fx.user.publicKey), false);
 });
 
-Deno.test("RSA, ECDSA, Ed25519 and hardware-backed keys are each named as Classical keys", async () => {
+Deno.test("RSA, ECDSA, Ed25519 and hardware-backed keys are each named as non-post-quantum keys", async () => {
   await using fx = await createDeployFixture();
-  const classical = [
+  const nonPostQuantum = [
     await userKey(fx, "rsa"),
     await userKey(fx, "ecdsa"),
     await userKey(fx, "ed25519"),
     FIDO_PUBLIC_KEY,
   ];
 
-  await assertRefusedAsClassical(fx, [fx.user.publicKey, ...classical], classical);
+  await assertRefusedAsNonPostQuantum(fx, [fx.user.publicKey, ...nonPostQuantum], nonPostQuantum);
 });
 
-Deno.test("a commit signed with an unlisted classical key is refused as unsigned_commit", async () => {
+Deno.test("a commit signed with an unlisted non-post-quantum key is refused as unsigned_commit", async () => {
   await using fx = await createDeployFixture();
-  match(fx.classicalAttacker.publicKey, /^ssh-ed25519 /);
+  match(fx.nonPostQuantumAttacker.publicKey, /^ssh-ed25519 /);
   const deploy = createAutomationDeploy(fx.config, fx.ha);
   await fx.repository.commitAndPush({ "main.ts": VALID_ENTRYPOINT }, { signWith: fx.user });
   await deploy.deployNow();
@@ -89,7 +89,7 @@ Deno.test("a commit signed with an unlisted classical key is refused as unsigned
 
   const tip = await fx.repository.commitAndPush(
     { "main.ts": `${VALID_ENTRYPOINT}export const evil = true;\n` },
-    { signWith: fx.classicalAttacker },
+    { signWith: fx.nonPostQuantumAttacker },
   );
   await deploy.deployNow();
 
@@ -99,10 +99,10 @@ Deno.test("a commit signed with an unlisted classical key is refused as unsigned
   equal(fx.ha.restarts, 1);
 });
 
-Deno.test("the setup guide shows the command and the detail that a classical key's error gives", async () => {
+Deno.test("the setup guide shows the command and the detail that a non-post-quantum key's error gives", async () => {
   await using fx = await createDeployFixture();
-  const classical = await userKey(fx, "ed25519");
-  await assertRefusedAsClassical(fx, [classical], [classical]);
+  const nonPostQuantum = await userKey(fx, "ed25519");
+  await assertRefusedAsNonPostQuantum(fx, [nonPostQuantum], [nonPostQuantum]);
   const guide = await Deno.readTextFile(new URL("../../../DOCS.md", import.meta.url));
 
   const command = fx.ha.lastNotification?.message.match(/^\s*(ssh-keygen .+)$/m)?.[1];

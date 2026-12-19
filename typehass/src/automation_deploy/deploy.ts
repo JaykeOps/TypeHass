@@ -59,7 +59,7 @@ export function createDeployer(options: {
     if (branches.includes(branch)) {
       return { tip: await repository.fetchTip(url), seeded: false };
     }
-    if (branches.length === 0 && deployed === undefined) {
+    if (branches.length === 0 && await isNewRepository(deployed)) {
       return await seed({
         url,
         branch,
@@ -74,6 +74,12 @@ export function createDeployer(options: {
     throw new Error(
       `Branch ${branch} doesn't exist in the Automation repository`,
     );
+  }
+
+  async function isNewRepository(deployed: string | undefined): Promise<boolean> {
+    if (deployed === undefined) return true;
+    const deployedFrom = await options.deployedCommit.readRepositoryUrl();
+    return deployedFrom !== undefined && deployedFrom !== url;
   }
 
   async function fetchAndDeploy(

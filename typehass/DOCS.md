@@ -65,11 +65,11 @@ messages, file sizes and the timing of its commits are not (see
 covers hosting it yourself).
 
 Leave it **empty**: don't add a README, a licence or a `.gitignore`. When the
-repository has no branches at all and the Add-on has never deployed anything, it
-creates the configured branch with a first commit of what is in
+repository has no branches at all and the Add-on has never deployed anything
+from it, it creates the configured branch with a first commit of what is in
 `/config/typehass` (the seed), and treats that commit as already deployed. It
-seeds only once: if the repository has other branches but not the configured
-one, or the branch disappears after a deploy, the deploy sensor shows
+seeds a repository only once: if the repository has other branches but not the
+configured one, or the branch disappears after a deploy, the deploy sensor shows
 `fetch_failed` with the missing branch in its detail, and nothing is seeded. If
 GitHub creates a first commit for you, that commit is signed by GitHub, not by
 you, and the Add-on refuses to deploy it (`unsigned_commit`).
@@ -741,22 +741,19 @@ then on.
 1. **Create a new, empty, private repository** (step 2).
 2. **Create a new Repository encryption key** (step 5), replacing the old key
    file.
-3. **Uninstall and reinstall the Add-on.** That deletes its private data: the
-   old key, its transport and signing keys, and its record of the last deploy,
-   so that it seeds the new repository instead of waiting for a branch there.
-   `/config/typehass` is kept, and holds the last deployed commit. No
-   automations run until you finish the next step. If the Add-on has never
-   deployed a commit, for example after `unencrypted_commit` on a first deploy,
-   skip the reinstall and only change the options in the next step.
-4. **Add its new transport key as a deploy key** on the new repository
+3. **Add the Add-on's transport key as a deploy key** on the new repository
    (step 3), and **configure the Add-on** with the new `repository_url`, your
-   `allowed_signers` and the new key (step 6). It seeds the new repository with
-   what was deployed and keeps running it.
-5. **Clone the new repository, unlock it with the new key and protect the
-   branch** (step 8), and **install the Clone guard** with the new Add-on
-   signing key (step 9). Copy over any work you hadn't deployed yet, without
-   the old `.git` directory, and commit it again.
-6. **Delete the old repository** on the git host, its clones and the old key
+   `allowed_signers` and the new key (step 6). Because the Add-on has never
+   deployed from that URL and the repository is empty, it seeds the new
+   repository with what is deployed in `/config/typehass` and keeps running it. If the old key leaked
+   through a readable backup, that backup also holds the Add-on's own keys:
+   uninstall and reinstall the Add-on first, which generates new ones, and add
+   the new transport key instead.
+4. **Clone the new repository, unlock it with the new key and protect the
+   branch** (step 8), and **install the Clone guard** (step 9). Copy over any
+   work you hadn't deployed yet, without the old `.git` directory, and commit
+   it again.
+5. **Delete the old repository** on the git host, its clones and the old key
    file. That can't take back copies someone already made, but it leaves fewer
    of them.
 

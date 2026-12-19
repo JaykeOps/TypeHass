@@ -67,7 +67,7 @@ export function createAutomationDeploy(
     branch: config.branch,
   });
   const signersFiles = signersFilesIn(config.dataDir);
-  const deployedCommit = openDeployedCommitRecord(repository, config.dataDir);
+  const deployedCommit = openDeployedCommitRecord(repository, config.dataDir, repositoryUrl);
   const reporter = createReporter(ha);
   const committer = createAddonCommitter({
     repository,

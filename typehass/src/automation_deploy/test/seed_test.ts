@@ -2,7 +2,9 @@ import { deepStrictEqual, equal, match, ok } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import {
   ATTRIBUTES_FILE,
+  AutomationRepository,
   createDeployFixture,
+  createRepositoryEncryptionKey,
   type DeployFixture,
   ENCRYPTION_RULES,
   type Files,
@@ -282,4 +284,70 @@ Deno.test("after seeding, the Add-on publishes sdk/ on top of the seed without a
     [],
   );
   equal(fx.ha.restarts, 0);
+});
+
+async function deployUserCommitOnSeed(fx: DeployFixture, files: Files): Promise<string> {
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+  await fx.repository.pull();
+  const tip = await fx.repository.commitAndPush(files, { signWith: fx.user });
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+  return tip;
+}
+
+async function createNewRepository(fx: DeployFixture): Promise<{ repository: AutomationRepository; key: string }> {
+  const key = await createRepositoryEncryptionKey(`${fx.dir}/keys/new-repository.key`);
+  return { repository: await AutomationRepository.create(`${fx.dir}/new`, key), key: key.base64 };
+}
+
+Deno.test("after a deploy, pointing the Add-on at a new, empty repository with a new key seeds it from what is deployed", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  const porch = "export const porch = 1;\n";
+  await deployUserCommitOnSeed(fx, { "lib/porch.ts": porch });
+  const deployedProject = await readTree(fx.projectDir);
+  const moved = await createNewRepository(fx);
+
+  const deploy = createAutomationDeploy(
+    { ...fx.config, repositoryUrl: moved.repository.url, repositoryEncryptionKey: moved.key },
+    fx.ha,
+  );
+  await deploy.deployNow();
+
+  const [seed, ...older] = await moved.repository.remoteLog();
+  deepStrictEqual(older, []);
+  equal(await moved.repository.isSignedBy(seed, fx.addonSigning), true);
+  equal(await moved.repository.remoteFile("lib/porch.ts", seed), porch.trimEnd());
+  deepStrictEqual(fx.ha.lastState, {
+    state: "ok",
+    deployedCommit: seed,
+    detail: `Seeded the Automation repository with ${seed}`,
+  });
+  equal(fx.ha.restarts, 1);
+  deepStrictEqual(await readTree(fx.projectDir), deployedProject);
+
+  await moved.repository.pull();
+  const tip = await moved.repository.commitAndPush(
+    { "lib/hall.ts": "export const hall = 1;\n" },
+    { signWith: fx.user },
+  );
+  await deploy.deployNow();
+
+  deepStrictEqual(fx.ha.lastState, { state: "ok", deployedCommit: tip, detail: `Deployed ${tip}` });
+});
+
+Deno.test("after moving to a new repository, deleting its branch doesn't seed it again", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+  await deployUserCommitOnSeed(fx, { "lib/porch.ts": "export const porch = 1;\n" });
+  const moved = await createNewRepository(fx);
+  const config = { ...fx.config, repositoryUrl: moved.repository.url, repositoryEncryptionKey: moved.key };
+  await createAutomationDeploy(config, fx.ha).deployNow();
+  const [seed] = await moved.repository.remoteLog();
+
+  await moved.repository.remoteGit("update-ref", "-d", "refs/heads/main");
+  await createAutomationDeploy(config, fx.ha).deployNow();
+
+  equal(fx.ha.lastState?.state, "fetch_failed");
+  equal(fx.ha.lastState?.deployedCommit, seed);
+  equal(await moved.repository.remoteGit("branch", "--list"), "");
 });

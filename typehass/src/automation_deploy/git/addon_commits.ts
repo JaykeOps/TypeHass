@@ -18,6 +18,7 @@ export type AddonCommitter = {
     parent: string | undefined;
     sourceDir: string;
     paths?: string[];
+    overlay?: { sourceDir: string; paths: string[] };
     message: string;
   }): Promise<string | undefined>;
   commitAndPush(
@@ -34,7 +35,7 @@ export function createAddonCommitter(options: {
   const { repository, logger } = options;
 
   return {
-    async commit({ parent, sourceDir, paths, message }) {
+    async commit({ parent, sourceDir, paths, overlay, message }) {
       const env = {
         ...repository.env,
         GIT_INDEX_FILE: `${options.dataDir}/commit.index`,
@@ -43,12 +44,13 @@ export function createAddonCommitter(options: {
         GIT_COMMITTER_NAME: ADDON_IDENTITY.name,
         GIT_COMMITTER_EMAIL: ADDON_IDENTITY.email,
       };
-      const indexGit = (...args: string[]) =>
+      const gitIn = (workTree: string) => (...args: string[]) =>
         run("git", [
           `--git-dir=${repository.dir}`,
-          `--work-tree=${sourceDir}`,
+          `--work-tree=${workTree}`,
           ...args,
-        ], { env, cwd: sourceDir });
+        ], { env, cwd: workTree });
+      const indexGit = gitIn(sourceDir);
 
       await Deno.remove(env.GIT_INDEX_FILE).catch(ignoreNotFound);
       await indexGit("read-tree", ...(parent ? [parent] : ["--empty"]));
@@ -70,6 +72,9 @@ export function createAddonCommitter(options: {
         if (present.length > 0) await indexGit("add", "-f", "--", ...present);
       } else {
         await indexGit("add", "-A");
+      }
+      if (overlay && overlay.paths.length > 0) {
+        await gitIn(overlay.sourceDir)("add", "-f", "--", ...overlay.paths);
       }
       if (parent === undefined) {
         const attributes = await run("git", [`--git-dir=${repository.dir}`, "hash-object", "-w", "--stdin"], {

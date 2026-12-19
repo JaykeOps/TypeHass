@@ -6,7 +6,7 @@ import type { Verifier } from "./git/signatures.ts";
 import { findTipRefusal } from "./git/verified_tip.ts";
 import { exists, removeIfPresent } from "./system/fs.ts";
 import { MANAGED_PATHS, type ManagedSources, writeManagedPaths } from "./project/managed_paths.ts";
-import { padToSizeBucket } from "./project/padded_types.ts";
+import { GENERATED_TYPES_PATH, padToSizeBucket } from "./project/padded_types.ts";
 
 type PublishOptions = {
   url: string;
@@ -72,6 +72,6 @@ async function findUnverifiedReason(options: PublishOptions, tip: string): Promi
 }
 
 async function padGeneratedTypes(sourceDir: string): Promise<void> {
-  const generatedTypes = `${sourceDir}/sdk/generated/mod.ts`;
+  const generatedTypes = `${sourceDir}/${GENERATED_TYPES_PATH}`;
   if (await exists(generatedTypes)) await padToSizeBucket(generatedTypes);
 }

@@ -64,6 +64,7 @@ export function createDeployer(options: {
         url,
         branch,
         projectDir: options.projectDir,
+        dataDir: options.dataDir,
         repository,
         committer: options.committer,
         deployedCommit: options.deployedCommit,

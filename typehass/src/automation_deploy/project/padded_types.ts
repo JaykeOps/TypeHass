@@ -1,3 +1,4 @@
+export const GENERATED_TYPES_PATH = "sdk/generated/mod.ts";
 const MINIMUM_PADDED_SIZE = 64 * 1024;
 const PADDING_OPENER =
   "/* TypeHass pads this file to a power-of-two size so that its encrypted size doesn't reveal which entities changed.\n";

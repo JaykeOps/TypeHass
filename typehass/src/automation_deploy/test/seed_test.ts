@@ -68,7 +68,9 @@ Deno.test("an empty repository receives one Add-on-signed seed commit holding th
     [ATTRIBUTES_FILE, ...Object.keys(project)].sort(),
   );
   for (const [path, content] of Object.entries(project)) {
-    equal(await fx.repository.remoteFile(path, seed), content.trimEnd());
+    const seeded = await fx.repository.remoteFile(path, seed);
+    if (path === "sdk/generated/mod.ts") ok(seeded.startsWith(content), path);
+    else equal(seeded, content.trimEnd(), path);
   }
 });
 
@@ -97,6 +99,19 @@ Deno.test("a .gitattributes in the Automation project is seeded as the encryptio
   const [seed] = await fx.repository.remoteLog();
   equal(new TextDecoder().decode(await fx.repository.remoteBlob(ATTRIBUTES_FILE, seed)), ENCRYPTION_RULES);
   equal(isGitCryptCiphertext(await fx.repository.remoteBlob("main.ts", seed)), true);
+});
+
+Deno.test("the seed pads the generated types to a power-of-two size, as publishes do, and leaves Home Assistant's copy unpadded", async () => {
+  await using fx = await createDeployFixture();
+  await writeExistingProject(fx);
+
+  await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+  const [seed] = await fx.repository.remoteLog();
+  const seeded = await fx.repository.remoteDecrypted("sdk/generated/mod.ts", seed);
+  equal(seeded.length, 65536);
+  ok(new TextDecoder().decode(seeded).startsWith(GENERATED_TYPES));
+  equal(await Deno.readTextFile(`${fx.projectDir}/sdk/generated/mod.ts`), GENERATED_TYPES);
 });
 
 Deno.test("the seed is recorded as deployed: the project stays as it is and nothing restarts", async () => {

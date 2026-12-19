@@ -32,6 +32,7 @@
       # OpenSSH 10.4+ signs commits with post-quantum ML-DSA keys
       # (ssh-keygen -t mldsa44-ed25519); see ADR 0002.
       pkgs.openssh
+      pkgs.git-crypt
     ];
   in {
     packages = forAllSystems (system: let

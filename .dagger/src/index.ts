@@ -68,7 +68,7 @@ export class Typehass {
         "deno",
         "test",
         "--import-map=import_map.json",
-        "--allow-run=git,ssh-keygen,deno",
+        "--allow-run=git,git-crypt,ssh-keygen,deno",
         "--allow-env=PATH",
         "--allow-read",
         "--allow-write",
@@ -93,7 +93,7 @@ export class Typehass {
       .withExec([
         "sh",
         "-c",
-        "ssh -V; git --version; deno --version | head -n 1; " +
+        "ssh -V; git --version; git-crypt --version; deno --version | head -n 1; " +
         `if ! ssh-keygen -q -t ${SIGNING_KEY_TYPE} -N "" -f /tmp/toolchain-probe; then ` +
         `echo "This OpenSSH can't create ${SIGNING_KEY_TYPE} keys, which Automation deploys need (ADR 0002)." >&2; ` +
         'echo "Check the openssh that flake.lock pins." >&2; exit 1; fi; ' +

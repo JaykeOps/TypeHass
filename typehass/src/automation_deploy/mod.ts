@@ -14,6 +14,7 @@ import {
   CREATE_POST_QUANTUM_KEY,
   ensureKeys,
   keyOf,
+  logPublicKeys,
   nonPostQuantumKeysIn,
   readPublicKey,
   signersFilesIn,
@@ -99,9 +100,13 @@ export function createAutomationDeploy(
   let running: Promise<void> = Promise.resolve();
   let subscribed = false;
 
-  async function prepare(): Promise<void> {
+  async function prepareKeys(): Promise<void> {
     await Deno.mkdir(config.dataDir, { recursive: true });
-    await ensureKeys(config.dataDir, logger);
+    await ensureKeys(config.dataDir);
+  }
+
+  async function prepare(): Promise<void> {
+    await prepareKeys();
     await repository.init();
     if (encryptionKey) await configureEncryption(repository, config.dataDir, encryptionKey);
     await writeSignersFiles(signersFiles, config.allowedSigners, config.dataDir);
@@ -178,6 +183,13 @@ export function createAutomationDeploy(
     return next;
   }
 
+  function logKeys(): Promise<void> {
+    return enqueue(async () => {
+      await prepareKeys();
+      await logPublicKeys(config.dataDir, logger);
+    }).catch((error) => logger.error("Couldn't read the Add-on's keys", errorMessage(error)));
+  }
+
   function deployNow(request: DeployRequest = {}): Promise<void> {
     return enqueue(() => fetchAndDeploy(request, "request"));
   }
@@ -217,7 +229,7 @@ export function createAutomationDeploy(
     configured,
     async start() {
       if (timer !== undefined) return;
-      const startup = Promise.all([publish(), poll()]);
+      const startup = Promise.all([logKeys(), publish(), poll()]);
       if (configured) {
         if (!subscribed) {
           subscribed = true;

@@ -1,6 +1,29 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
-import { createDeployFixture, serveOverSsh, VALID_ENTRYPOINT } from "./fixtures.ts";
+import { createDeployFixture, RecordingLogger, serveOverSsh, VALID_ENTRYPOINT } from "./fixtures.ts";
+
+const SIGNING_KEY_LINE = "Add-on signing key, which signs only the Add-on's own commits";
+const TRANSPORT_KEY_LINE = "Add-on transport key";
+
+function loggedKey(logger: RecordingLogger, prefix: string): string[] {
+  return logger.messages("info").filter((message) => message.startsWith(prefix)).map((message) =>
+    message.slice(message.lastIndexOf(": ") + 2)
+  );
+}
+
+for (const [name, configured] of Object.entries({ configured: true, "not configured": false })) {
+  Deno.test(`every start logs the Add-on's public signing and transport keys once, ${name}`, async () => {
+    await using fx = await createDeployFixture();
+    const config = configured ? fx.config : { ...fx.config, repositoryUrl: undefined };
+
+    for (let start = 1; start <= 2; start++) {
+      const logger = new RecordingLogger();
+      await fx.start(createAutomationDeploy({ ...config, logger }, fx.ha));
+      deepStrictEqual(loggedKey(logger, SIGNING_KEY_LINE), [fx.addonSigning.publicKey], `start ${start}`);
+      deepStrictEqual(loggedKey(logger, TRANSPORT_KEY_LINE), [fx.addonTransport.publicKey], `start ${start}`);
+    }
+  });
+}
 
 Deno.test("fetching and pushing authenticate with the Add-on transport key", async () => {
   await using fx = await createDeployFixture();

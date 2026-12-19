@@ -29,28 +29,29 @@ export function addonKeyFile(dataDir: string, key: AddonKey): string {
   return `${dataDir}/${key.file}`;
 }
 
-export async function ensureKeys(dataDir: string, logger: Logger): Promise<void> {
-  if (await generateKey(dataDir, ADDON_SIGNING_KEY)) {
-    logger.info(
-      `Generated the Add-on signing key, which signs only the Add-on's own commits: ${await readPublicKey(
-        dataDir,
-        ADDON_SIGNING_KEY,
-      )}`,
-    );
-  }
-  if (await generateKey(dataDir, ADDON_TRANSPORT_KEY)) {
-    logger.info(
-      `Generated the Add-on transport key. Add this public key to the Automation repository as a deploy key with write access: ${await readPublicKey(
-        dataDir,
-        ADDON_TRANSPORT_KEY,
-      )}`,
-    );
-  }
+export async function ensureKeys(dataDir: string): Promise<void> {
+  await generateKey(dataDir, ADDON_SIGNING_KEY);
+  await generateKey(dataDir, ADDON_TRANSPORT_KEY);
 }
 
-async function generateKey(dataDir: string, key: AddonKey): Promise<boolean> {
+export async function logPublicKeys(dataDir: string, logger: Logger): Promise<void> {
+  logger.info(
+    `Add-on signing key, which signs only the Add-on's own commits. Set TYPEHASS_ADDON_SIGNING_KEY to it when you install the Clone guard: ${await readPublicKey(
+      dataDir,
+      ADDON_SIGNING_KEY,
+    )}`,
+  );
+  logger.info(
+    `Add-on transport key. Add it to the Automation repository as a deploy key with write access: ${await readPublicKey(
+      dataDir,
+      ADDON_TRANSPORT_KEY,
+    )}`,
+  );
+}
+
+async function generateKey(dataDir: string, key: AddonKey): Promise<void> {
   const keyFile = addonKeyFile(dataDir, key);
-  if (await exists(keyFile)) return false;
+  if (await exists(keyFile)) return;
   await Deno.mkdir(keyFile.slice(0, keyFile.lastIndexOf("/")), {
     recursive: true,
   });
@@ -65,7 +66,6 @@ async function generateKey(dataDir: string, key: AddonKey): Promise<boolean> {
     "-f",
     keyFile,
   ]);
-  return true;
 }
 
 export async function readPublicKey(dataDir: string, key: AddonKey): Promise<string> {

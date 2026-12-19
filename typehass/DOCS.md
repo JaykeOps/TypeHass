@@ -48,10 +48,9 @@ the deploy sensor to `not_configured` and raises a notification titled
 **TypeHass automation deploy** that shows the transport key and the
 `ssh-keygen -t mldsa44-ed25519` command that creates your post-quantum signing
 key (step 4), and the `git-crypt keygen` command that creates the Repository
-encryption key (step 5). The Add-on also logs both public keys when it generates them, on
-this first start, and logs the transport key again on every start until the
-repository is configured; the line to copy is the one that says to add it as a
-deploy key.
+encryption key (step 5). The Add-on also logs both public keys on every start:
+the transport key on the line that starts `Add-on transport key`, and the
+signing key on the line that starts `Add-on signing key`.
 
 The private keys never leave the Add-on. Neither key can ever approve a deploy,
 even if you list it as an allowed signer.
@@ -317,7 +316,8 @@ the script runs, it checks the clone's whole history the same way.
 
 Before running the script, set the keys it trusts: the same keys as
 `allowed_signers` in step 6, one per line, and the Add-on signing key, from the
-Add-on log line `Generated the Add-on signing key, which signs only the Add-on's own commits: ...`:
+Add-on log line that starts `Add-on signing key`, which the Add-on logs on
+every start:
 
 ```sh
 export TYPEHASS_ALLOWED_SIGNERS="$(cat ~/.ssh/typehass_signing.pub)"
@@ -529,9 +529,8 @@ of truth. This is a breaking change.
 8. **Clone the repository, unlock it** with your key file **and protect the
    branch** (step 8).
 9. **Install the Clone guard** in the clone (step 9), with your post-quantum
-   public key and the Add-on signing key, which the Add-on logs when it
-   generates it on its first start after the update. Install it in every clone
-   you make, on every machine. From now on, change the Automation project in
+   public key and the Add-on signing key, which the Add-on logs on every
+   start. Install it in every clone you make, on every machine. From now on, change the Automation project in
    the repository and push signed commits. Changes made on Home Assistant
    (Samba, SSH, the File Editor) are overwritten by the next deploy and listed
    in the discarded-edits notification.

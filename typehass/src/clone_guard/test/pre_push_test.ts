@@ -1,6 +1,6 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { isGitCryptCiphertext } from "../../automation_deploy/test/fixtures.ts";
-import { type CommandResult, GitHost } from "./harness.ts";
+import { type CommandResult, findOnPath, GitHost } from "./harness.ts";
 
 async function withHost(test: (host: GitHost) => Promise<void>): Promise<void> {
   const dir = await Deno.makeTempDir({ prefix: "clone-guard-" });
@@ -115,3 +115,35 @@ Deno.test("a clone that was never unlocked can't push a new file", () =>
     deepStrictEqual(await host.tip(), seed);
     deepStrictEqual(await host.plaintextPaths(), []);
   }));
+
+const BROKEN_GIT_CRYPT = {
+  "missing": undefined,
+  "failing on every call": "#!/bin/sh\nexit 1\n",
+};
+
+for (const [name, script] of Object.entries(BROKEN_GIT_CRYPT)) {
+  Deno.test(`with git-crypt ${name} in the pre-push hook, the push is refused instead of going through unchecked`, () =>
+    withHost(async (host) => {
+      const clone = await host.clone("laptop");
+      await clone.installCloneGuard();
+      await host.injectCommit({ "leak.ts": SECRET }, host.keys.user);
+      await clone.pullRebase();
+      await clone.git("rm", "-q", "main.ts");
+      await clone.git("commit", "-q", "-m", "Remove main.ts");
+      const before = await host.tip();
+      const bin = `${host.dir}/broken-bin`;
+      await Deno.mkdir(bin);
+      for (const tool of ["git", "ssh-keygen"]) await Deno.symlink(await findOnPath(tool), `${bin}/${tool}`);
+      if (script !== undefined) {
+        await Deno.writeTextFile(`${bin}/git-crypt`, script);
+        await Deno.chmod(`${bin}/git-crypt`, 0o755);
+      }
+
+      const pushed = await clone.pushWithPath(bin);
+
+      ok(!pushed.success, `the push was not refused:\n${pushed.stderr}`);
+      ok(pushed.stderr.includes("Clone guard: refusing to push"), pushed.stderr);
+      ok(pushed.stderr.includes("git-crypt"), pushed.stderr);
+      deepStrictEqual(await host.tip(), before);
+    }));
+}

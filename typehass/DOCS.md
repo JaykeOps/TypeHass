@@ -309,7 +309,9 @@ which beat any `.gitattributes` the host serves, makes `git add` fail rather
 than store a file unencrypted, and installs a pre-push hook. The hook refuses a
 push, naming the commit and the file, if any outgoing commit changes
 `.gitattributes`, holds a symbolic link, a nested `.gitattributes` or a file
-that isn't encrypted, or adds a file that doesn't decrypt with your key.
+that isn't encrypted, or adds a file that doesn't decrypt with your key. Before
+it trusts git-crypt to tell an encrypted file from a plaintext one, it checks
+that git-crypt runs and tells them apart; if not, it refuses every push.
 
 It also installs a reference-transaction hook, which checks every commit before
 `git fetch` or `git pull` moves `origin/main`. Each new commit must be signed by
@@ -354,6 +356,9 @@ printf '%s\n' "$TYPEHASS_ALLOWED_SIGNERS" | while read -r key; do
 done >"$guard/allowed_signers"
 printf 'typehass %s\n' "$TYPEHASS_ADDON_SIGNING_KEY" >"$guard/addon_signers"
 [ -f "$guard/probe.key" ] || git-crypt keygen "$guard/probe.key" >/dev/null
+[ -f "$guard/other.key" ] || git-crypt keygen "$guard/other.key" >/dev/null
+printf '%s\n' 'Clone guard plaintext probe' |
+  git-crypt clean --key-file="$guard/other.key" >"$guard/probe.ciphertext"
 
 install_hook pre-push <<'HOOK'
 #!/bin/sh
@@ -364,6 +369,14 @@ refuse() {
 }
 rules=$(git hash-object --no-filters "$(git rev-parse --git-path info/attributes)")
 probe=$(git rev-parse --git-path clone-guard/probe.key)
+sample=$(git rev-parse --git-path clone-guard/probe.ciphertext)
+plaintext='Clone guard plaintext probe'
+[ "$(printf '%s\n' "$plaintext" | git-crypt smudge --key-file="$probe" 2>/dev/null)" = "$plaintext" ] &&
+  ! git-crypt smudge --key-file="$probe" <"$sample" >/dev/null 2>&1 || {
+  echo "Clone guard: refusing to push: git-crypt can't tell plaintext from ciphertext here." \
+    "Check that git-crypt runs, then run the setup script again." >&2
+  exit 1
+}
 while read -r local_ref local_sha remote_ref remote_sha; do
   case $local_sha in *[!0]*) ;; *) continue ;; esac
   known=$(git rev-parse -q --verify "$remote_sha^{commit}" || true)

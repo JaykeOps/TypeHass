@@ -66,6 +66,14 @@ async function runOrThrow(
   return result;
 }
 
+export async function findOnPath(name: string): Promise<string> {
+  for (const dir of (Deno.env.get("PATH") ?? "").split(":")) {
+    const candidate = `${dir}/${name}`;
+    if (await Deno.stat(candidate).then((stat) => stat.isFile, () => false)) return candidate;
+  }
+  throw new Error(`${name} isn't on PATH`);
+}
+
 export async function setupScript(): Promise<string> {
   const guide = await Deno.readTextFile(SETUP_GUIDE);
   const sections = guide.split(SETUP_SCRIPT_MARKER);
@@ -214,6 +222,13 @@ export class UserClone {
 
   tryGit(...args: string[]): Promise<CommandResult> {
     return run("git", args, { cwd: this.dir });
+  }
+
+  async pushWithPath(path: string): Promise<CommandResult> {
+    return await run(await findOnPath("git"), ["push", "origin", `HEAD:${this.branch}`], {
+      cwd: this.dir,
+      env: { PATH: path },
+    });
   }
 
   async git(...args: string[]): Promise<string> {

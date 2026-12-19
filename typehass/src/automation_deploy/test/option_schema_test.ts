@@ -48,7 +48,7 @@ Deno.test("the option schema refuses non-post-quantum keys", async () => {
   equal(await supervisorAccepts("not a key ssh-mldsa44-ed25519 AAAA"), false, "a composite type mid-line");
 });
 
-Deno.test("the option schema hides the repository encryption key and lets the Add-on start without one", async () => {
+Deno.test("the option schema hides the Repository encryption key and lets the Add-on start without one", async () => {
   const yaml = await Deno.readTextFile(CONFIG_YAML);
   const type = yaml.match(/^schema:\n(?: {2}.*\n)*? {2}repository_encryption_key: (.+)$/m)?.[1];
 

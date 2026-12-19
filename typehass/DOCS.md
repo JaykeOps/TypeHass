@@ -187,8 +187,8 @@ On the Add-on's **Configuration** tab, set:
 
 If `repository_encryption_key` is empty or isn't a git-crypt key, the Add-on
 seeds nothing and runs no automations. The deploy sensor shows `not_configured`
-with the detail `No repository encryption key is set.` or
-`The repository encryption key is not a git-crypt key.`, and the notification
+with the detail `No Repository encryption key is set.` or
+`The Repository encryption key is not a git-crypt key.`, and the notification
 shows the commands from step 5.
 
 Before you save, check the file names in `/config/typehass`. The seed (step 7)

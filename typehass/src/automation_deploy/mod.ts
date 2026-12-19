@@ -56,12 +56,12 @@ export function createAutomationDeploy(
   const logger = config.logger ?? createLogger("automation-deploy");
   const repositoryUrl = config.repositoryUrl?.trim() || undefined;
   const nonPostQuantumKeys = nonPostQuantumKeysIn(config.allowedSigners);
-  const encryptionKey = decodeRepositoryEncryptionKey(config.repositoryEncryptionKey);
+  const repositoryEncryptionKey = decodeRepositoryEncryptionKey(config.repositoryEncryptionKey);
   const hasSigners = config.allowedSigners.some((key) => keyOf(key) !== undefined);
   const configured = repositoryUrl !== undefined &&
     nonPostQuantumKeys.length === 0 &&
     hasSigners &&
-    encryptionKey !== undefined;
+    repositoryEncryptionKey !== undefined;
 
   const repository = openRepository({
     dataDir: config.dataDir,
@@ -108,7 +108,7 @@ export function createAutomationDeploy(
   async function prepare(): Promise<void> {
     await prepareKeys();
     await repository.init();
-    if (encryptionKey) await configureEncryption(repository, config.dataDir, encryptionKey);
+    if (repositoryEncryptionKey) await configureEncryption(repository, config.dataDir, repositoryEncryptionKey);
     await writeSignersFiles(signersFiles, config.allowedSigners, config.dataDir);
   }
 
@@ -128,8 +128,8 @@ export function createAutomationDeploy(
     }
     if (repositoryUrl !== undefined && hasSigners) {
       const problem = config.repositoryEncryptionKey?.trim()
-        ? "The repository encryption key is not a git-crypt key"
-        : "No repository encryption key is set";
+        ? "The Repository encryption key is not a git-crypt key"
+        : "No Repository encryption key is set";
       logger.warn(
         `${problem}; nothing is seeded and no automations run. Create one with \`${CREATE_REPOSITORY_ENCRYPTION_KEY}\`, and paste the output of \`${EXPORT_REPOSITORY_ENCRYPTION_KEY}\` into repository_encryption_key.`,
       );

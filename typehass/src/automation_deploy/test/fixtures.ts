@@ -6,12 +6,14 @@
  * machine's own git configuration never leaks into a test.
  */
 import { createLogger, type Logger } from "../../lib/ha_logger.ts";
-import type {
-  AutomationDeploy,
-  AutomationDeployConfig,
-  DeployNotification,
-  DeployStateUpdate,
-  HomeAssistantPort,
+import {
+  ADDON_SIGNING_KEY,
+  ADDON_TRANSPORT_KEY,
+  type AutomationDeploy,
+  type AutomationDeployConfig,
+  type DeployNotification,
+  type DeployStateUpdate,
+  type HomeAssistantPort,
 } from "../mod.ts";
 
 export const SDK_SOURCE_DIR = new URL("../../lib", import.meta.url).pathname;
@@ -65,8 +67,8 @@ export async function createSshKey(
   name: string,
   type: SshKeyType = "ed25519",
 ): Promise<SshKey> {
-  await Deno.mkdir(dir, { recursive: true });
   const privateKeyFile = `${dir}/${name}`;
+  await Deno.mkdir(privateKeyFile.slice(0, privateKeyFile.lastIndexOf("/")), { recursive: true });
   await exec("ssh-keygen", [
     "-q",
     "-t",
@@ -512,9 +514,9 @@ export type DeployFixture = {
   projectDir: string;
   /** An allowed signer: a post-quantum key. */
   user: SshKey;
-  /** The Add-on signing key, pre-generated at `config.signingKeyFile`. */
+  /** The Add-on signing key, pre-generated in `config.dataDir`. */
   addonSigning: SshKey;
-  /** The Add-on transport key, pre-generated at `config.transportKeyFile`. */
+  /** The Add-on transport key, pre-generated in `config.dataDir`. */
   addonTransport: SshKey;
   /** A post-quantum key that is not allowed. */
   attacker: SshKey;
@@ -544,10 +546,11 @@ export type DeployFixture = {
 export async function createDeployFixture(): Promise<DeployFixture> {
   const dir = await Deno.makeTempDir({ prefix: "typehass-deploy-" });
   const keysDir = `${dir}/keys`;
+  const dataDir = `${dir}/data`;
   const [user, addonSigning, addonTransport, attacker, classicalAttacker] = await Promise.all([
     createSshKey(keysDir, "user", "mldsa44-ed25519"),
-    createSshKey(keysDir, "addon_signing", "mldsa44-ed25519"),
-    createSshKey(keysDir, "addon_transport", "ed25519"),
+    createSshKey(dataDir, ADDON_SIGNING_KEY.file, ADDON_SIGNING_KEY.type),
+    createSshKey(dataDir, ADDON_TRANSPORT_KEY.file, ADDON_TRANSPORT_KEY.type),
     createSshKey(keysDir, "attacker", "mldsa44-ed25519"),
     createSshKey(keysDir, "classical-attacker", "ed25519"),
   ]);
@@ -577,10 +580,8 @@ export async function createDeployFixture(): Promise<DeployFixture> {
       allowedSigners: [user.publicKey],
       pollIntervalSeconds: 3600,
       projectDir,
-      dataDir: `${dir}/data`,
-      denoDir: `${dir}/data/deno`,
-      signingKeyFile: addonSigning.privateKeyFile,
-      transportKeyFile: addonTransport.privateKeyFile,
+      dataDir,
+      denoDir: `${dataDir}/deno`,
       sdkSourceDir: SDK_SOURCE_DIR,
       generatedTypesFile,
       onTypesRegenerated: (listener) => typegen.onTypesRegenerated(listener),

@@ -19,43 +19,42 @@ export function signersFilesIn(dataDir: string): SignersFiles {
   };
 }
 
-/**
- * The Add-on's two keys of its own: the signing key signs only Add-on
- * commits, and the transport key only authenticates to the git host.
- */
-export type AddonKeys = {
-  signingKeyFile: string;
-  transportKeyFile: string;
-};
+export type AddonKey =
+  | { file: "ssh/id_mldsa44_ed25519"; type: "mldsa44-ed25519" }
+  | { file: "ssh/id_ed25519"; type: "ed25519" };
 
-/** Generate whichever of the Add-on's keys is missing. */
-export async function ensureKeys(
-  keys: AddonKeys,
-  logger: Logger,
-): Promise<void> {
-  if (await generateKey(keys.signingKeyFile, "mldsa44-ed25519")) {
+export const ADDON_SIGNING_KEY = {
+  file: "ssh/id_mldsa44_ed25519",
+  type: "mldsa44-ed25519",
+} as const satisfies AddonKey;
+
+export const ADDON_TRANSPORT_KEY = { file: "ssh/id_ed25519", type: "ed25519" } as const satisfies AddonKey;
+
+export function addonKeyFile(dataDir: string, key: AddonKey): string {
+  return `${dataDir}/${key.file}`;
+}
+
+export async function ensureKeys(dataDir: string, logger: Logger): Promise<void> {
+  if (await generateKey(dataDir, ADDON_SIGNING_KEY)) {
     logger.info(
       `Generated the Add-on signing key, which signs only the Add-on's own commits: ${await readPublicKey(
-        keys.signingKeyFile,
+        dataDir,
+        ADDON_SIGNING_KEY,
       )}`,
     );
   }
-  // Git hosts refuse ML-DSA keys for authentication, so this one stays
-  // classical (ADR 0002).
-  if (await generateKey(keys.transportKeyFile, "ed25519")) {
+  if (await generateKey(dataDir, ADDON_TRANSPORT_KEY)) {
     logger.info(
       `Generated the Add-on transport key. Add this public key to the Automation repository as a deploy key with write access: ${await readPublicKey(
-        keys.transportKeyFile,
+        dataDir,
+        ADDON_TRANSPORT_KEY,
       )}`,
     );
   }
 }
 
-/** The `ssh-keygen -t` types of the Add-on's keys: composite for signing, Ed25519 for transport. */
-type AddonKeyType = "mldsa44-ed25519" | "ed25519";
-
-/** Generate a key of `type` at `keyFile` unless one exists there. */
-async function generateKey(keyFile: string, type: AddonKeyType): Promise<boolean> {
+async function generateKey(dataDir: string, key: AddonKey): Promise<boolean> {
+  const keyFile = addonKeyFile(dataDir, key);
   if (await exists(keyFile)) return false;
   await Deno.mkdir(keyFile.slice(0, keyFile.lastIndexOf("/")), {
     recursive: true,
@@ -63,7 +62,7 @@ async function generateKey(keyFile: string, type: AddonKeyType): Promise<boolean
   await run("ssh-keygen", [
     "-q",
     "-t",
-    type,
+    key.type,
     "-N",
     "",
     "-C",
@@ -74,8 +73,8 @@ async function generateKey(keyFile: string, type: AddonKeyType): Promise<boolean
   return true;
 }
 
-export async function readPublicKey(keyFile: string): Promise<string> {
-  return (await Deno.readTextFile(`${keyFile}.pub`)).trim();
+export async function readPublicKey(dataDir: string, key: AddonKey): Promise<string> {
+  return (await Deno.readTextFile(`${addonKeyFile(dataDir, key)}.pub`)).trim();
 }
 
 /**
@@ -111,16 +110,18 @@ export function keyOf(publicKey: string): string | undefined {
  */
 export async function writeSignersFiles(
   files: SignersFiles,
-  allowedSigners: string[],
-  keys: AddonKeys,
+  listedAutomationDeploySigners: string[],
+  dataDir: string,
 ): Promise<void> {
-  const signingKey = keyOf(await readPublicKey(keys.signingKeyFile));
-  const transportKey = keyOf(await readPublicKey(keys.transportKeyFile));
+  const signingKey = keyOf(await readPublicKey(dataDir, ADDON_SIGNING_KEY));
+  const transportKey = keyOf(await readPublicKey(dataDir, ADDON_TRANSPORT_KEY));
+  const isAutomationDeploySignerKey = (key: string | undefined): key is string =>
+    key !== undefined && key !== signingKey && key !== transportKey;
   await Deno.writeTextFile(
     files.allowed,
-    allowedSigners
+    listedAutomationDeploySigners
       .map(keyOf)
-      .filter((key) => key !== undefined && key !== signingKey && key !== transportKey)
+      .filter(isAutomationDeploySignerKey)
       .map((key) => `allowed ${key}\n`)
       .join(""),
   );

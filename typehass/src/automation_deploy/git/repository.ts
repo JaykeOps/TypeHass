@@ -6,6 +6,7 @@
  */
 import { run } from "../system/command.ts";
 import { exists } from "../system/fs.ts";
+import { ADDON_TRANSPORT_KEY, addonKeyFile } from "./keys.ts";
 
 /** A file in a commit's tree. */
 export type TreeEntry = { mode: string; hash: string; path: string };
@@ -55,8 +56,6 @@ export type Repository = {
 export function openRepository(options: {
   /** The Add-on's private data directory; the repository lives in it. */
   dataDir: string;
-  /** The Add-on transport key's private key file. */
-  transportKeyFile: string;
   branch: string;
 }): Repository {
   const dir = `${options.dataDir}/repository.git`;
@@ -67,7 +66,7 @@ export function openRepository(options: {
     GIT_TERMINAL_PROMPT: "0",
     GIT_SSH_COMMAND: [
       "ssh",
-      `-i ${options.transportKeyFile}`,
+      `-i ${addonKeyFile(options.dataDir, ADDON_TRANSPORT_KEY)}`,
       "-o IdentitiesOnly=yes",
       "-o StrictHostKeyChecking=accept-new",
       `-o UserKnownHostsFile=${options.dataDir}/known_hosts`,

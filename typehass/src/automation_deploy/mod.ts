@@ -26,6 +26,7 @@ import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
 import {
+  ADDON_TRANSPORT_KEY,
   classicalKeysIn,
   CREATE_POST_QUANTUM_KEY,
   ensureKeys,
@@ -47,6 +48,7 @@ import type {
   LoadResult,
 } from "./types.ts";
 
+export { ADDON_SIGNING_KEY, ADDON_TRANSPORT_KEY, type AddonKey } from "./git/keys.ts";
 export type {
   AutomationDeploy,
   AutomationDeployConfig,
@@ -72,7 +74,6 @@ export function createAutomationDeploy(
 
   const repository = openRepository({
     dataDir: config.dataDir,
-    transportKeyFile: config.transportKeyFile,
     branch: config.branch,
   });
   const signersFiles = signersFilesIn(config.dataDir);
@@ -80,7 +81,6 @@ export function createAutomationDeploy(
   const reporter = createReporter(ha);
   const committer = createAddonCommitter({
     repository,
-    signingKeyFile: config.signingKeyFile,
     dataDir: config.dataDir,
     logger,
   });
@@ -111,14 +111,14 @@ export function createAutomationDeploy(
   /** Make sure the keys, the local repository and the signers files exist. */
   async function prepare(): Promise<void> {
     await Deno.mkdir(config.dataDir, { recursive: true });
-    await ensureKeys(config, logger);
+    await ensureKeys(config.dataDir, logger);
     await repository.init();
-    await writeSignersFiles(signersFiles, config.allowedSigners, config);
+    await writeSignersFiles(signersFiles, config.allowedSigners, config.dataDir);
   }
 
   async function reportNotConfigured(): Promise<void> {
     await prepare();
-    const transportKey = await readPublicKey(config.transportKeyFile);
+    const transportKey = await readPublicKey(config.dataDir, ADDON_TRANSPORT_KEY);
     if (classicalKeys.length > 0) {
       const mustBePostQuantum = "Allowed signers must be post-quantum";
       const keys = classicalKeys.join(", ");

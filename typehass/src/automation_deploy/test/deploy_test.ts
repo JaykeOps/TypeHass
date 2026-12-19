@@ -1,5 +1,5 @@
 import { deepStrictEqual, doesNotMatch, equal, match } from "node:assert/strict";
-import { type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
+import { ADDON_SIGNING_KEY, ADDON_TRANSPORT_KEY, type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
 import {
   createDeployFixture,
   type DeployFixture,
@@ -470,25 +470,21 @@ Deno.test("polling deploys a pushed commit", async () => {
 
 Deno.test("on first start the Add-on generates a composite signing key and an Ed25519 transport key, and keeps them", async () => {
   await using fx = await createDeployFixture();
-  const config = {
-    ...fx.config,
-    signingKeyFile: `${fx.dir}/data/ssh/id_mldsa44_ed25519`,
-    transportKeyFile: `${fx.dir}/data/ssh/id_ed25519`,
-  };
+  const config = { ...fx.config, dataDir: `${fx.dir}/fresh-data` };
   await fx.repository.commitAndPush(
     { "main.ts": VALID_ENTRYPOINT },
     { signWith: fx.user },
   );
 
   await createAutomationDeploy(config, fx.ha).deployNow();
-  const signingKey = await Deno.readTextFile(`${config.signingKeyFile}.pub`);
-  const transportKey = await Deno.readTextFile(`${config.transportKeyFile}.pub`);
+  const signingKey = await Deno.readTextFile(`${config.dataDir}/${ADDON_SIGNING_KEY.file}.pub`);
+  const transportKey = await Deno.readTextFile(`${config.dataDir}/${ADDON_TRANSPORT_KEY.file}.pub`);
   await createAutomationDeploy(config, fx.ha).deployNow();
 
   match(signingKey, /^ssh-mldsa44-ed25519 /);
   match(transportKey, /^ssh-ed25519 /);
-  equal(await Deno.readTextFile(`${config.signingKeyFile}.pub`), signingKey);
-  equal(await Deno.readTextFile(`${config.transportKeyFile}.pub`), transportKey);
+  equal(await Deno.readTextFile(`${config.dataDir}/${ADDON_SIGNING_KEY.file}.pub`), signingKey);
+  equal(await Deno.readTextFile(`${config.dataDir}/${ADDON_TRANSPORT_KEY.file}.pub`), transportKey);
   equal(fx.ha.lastState?.state, "ok");
 });
 

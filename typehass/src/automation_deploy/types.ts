@@ -84,16 +84,6 @@ export type AutomationDeployConfig = {
    * dependencies a commit declares are cached where the Add-on finds them.
    */
   denoDir: string;
-  /**
-   * The Add-on signing key's private key file, `mldsa44-ed25519`. It signs
-   * the Add-on's own commits. Generated on first use if missing.
-   */
-  signingKeyFile: string;
-  /**
-   * The Add-on transport key's private key file, Ed25519: the deploy key
-   * fetches and pushes authenticate with. Generated on first use if missing.
-   */
-  transportKeyFile: string;
   /** The SDK source in the image, e.g. `/app/src/lib`. */
   sdkSourceDir: string;
   /** The generated types written by typegen. */

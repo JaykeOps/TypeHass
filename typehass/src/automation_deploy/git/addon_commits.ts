@@ -6,6 +6,7 @@ import { errorMessage } from "../../addon.ts";
 import type { Logger } from "../../lib/ha_logger.ts";
 import { run } from "../system/command.ts";
 import { exists, ignoreNotFound } from "../system/fs.ts";
+import { ADDON_SIGNING_KEY, addonKeyFile } from "./keys.ts";
 import type { Repository } from "./repository.ts";
 
 /** The author and committer of the Add-on's own commits. */
@@ -44,8 +45,6 @@ export type AddonCommitter = {
 
 export function createAddonCommitter(options: {
   repository: Repository;
-  /** The Add-on signing key's private key file. */
-  signingKeyFile: string;
   /** Where the temporary index lives. */
   dataDir: string;
   logger: Logger;
@@ -101,7 +100,7 @@ export function createAddonCommitter(options: {
         "-c",
         "gpg.format=ssh",
         "-c",
-        `user.signingkey=${options.signingKeyFile}`,
+        `user.signingkey=${addonKeyFile(options.dataDir, ADDON_SIGNING_KEY)}`,
         "commit-tree",
         "-S",
         ...(parent ? ["-p", parent] : []),

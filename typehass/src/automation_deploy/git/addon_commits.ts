@@ -2,7 +2,7 @@ import { errorMessage } from "../../addon.ts";
 import type { Logger } from "../../lib/ha_logger.ts";
 import { run } from "../system/command.ts";
 import { exists, ignoreNotFound } from "../system/fs.ts";
-import { findUnencryptedCommit } from "./encrypted_history.ts";
+import { findUnencryptedCommit, type UnencryptedCommit } from "./encrypted_history.ts";
 import { ATTRIBUTES_FILE, ENCRYPTION_RULES } from "./encryption.ts";
 import { ADDON_SIGNING_KEY, addonKeyFile } from "./keys.ts";
 import type { Repository } from "./repository.ts";
@@ -12,6 +12,12 @@ const ADDON_IDENTITY = {
   email: "typehass@users.noreply.invalid",
 };
 const PUSH_ATTEMPTS = 5;
+
+export class UnencryptedPushRefused extends Error {
+  constructor(readonly unencrypted: UnencryptedCommit) {
+    super(`Refused to push ${unencrypted.commit}: ${unencrypted.detail}`);
+  }
+}
 
 export type AddonCommitter = {
   commit(options: {
@@ -109,7 +115,7 @@ export function createAddonCommitter(options: {
         const commit = await build(parent);
         if (!commit) return undefined;
         const unencrypted = await findUnencryptedCommit(repository, parent, commit);
-        if (unencrypted) throw new Error(`Refused to push ${commit}: ${unencrypted.detail}`);
+        if (unencrypted) throw new UnencryptedPushRefused(unencrypted);
         try {
           await repository.push(url, commit);
           return commit;

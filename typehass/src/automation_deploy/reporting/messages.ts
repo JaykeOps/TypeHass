@@ -131,6 +131,10 @@ export function unencryptedCommitMessage(options: {
     : `${refused}\n\nThe history of this Automation repository already exposes it, and rewriting the history can't take it back from the git host. Create a new, empty, private Automation repository, set \`repository_url\` to it, generate a new Repository encryption key, and restart the Add-on.`;
 }
 
+export function unencryptedSeedMessage(unencrypted: { detail: string; path: string }): string {
+  return `Refused to seed the Automation repository. ${unencrypted.detail}. Nothing was pushed, so the git host hasn't seen it, and the Automation project keeps running as it is.\n\nEverything in the Automation repository except its attributes file must be encrypted with git-crypt, with no symbolic links, no other attributes files and only regular files. Replace or remove \`${unencrypted.path}\` in \`/config/typehass\`. The Add-on tries to seed again on its next poll.`;
+}
+
 export function unstageableMessage(tip: string, reason: string): string {
   return `Refused to deploy \`${tip}\`: ${reason}. The previous deploy keeps running.`;
 }

@@ -245,6 +245,11 @@ decrypted files and no `.gitattributes`. The deploy
 sensor shows `ok` with the seed commit as `deployed_commit`. Nothing is
 restarted, because the seed is what is already running.
 
+The Add-on refuses to push a seed that would hold a symbolic link, a nested
+`.gitattributes` or anything else that isn't a regular file. The deploy sensor
+then shows `unencrypted_commit` with the path in its detail, and nothing reaches
+the git host.
+
 Only the files that Git would commit are seeded: anything that a `.gitignore` in
 `/config/typehass` excludes is left out of the seed, and the next deploy deletes
 it from `/config/typehass` (see
@@ -666,7 +671,11 @@ yourself.
 
 For `unencrypted_commit`, the git host already has the file in plaintext. If it
 holds anything sensitive, treat it as exposed and
-[move to a new key and repository](#moving-to-a-new-key-and-repository).
+[move to a new key and repository](#moving-to-a-new-key-and-repository). The
+exception is a refused seed, whose `detail` starts with
+`Refused to push the seed`: the Add-on checks the seed before pushing it, so
+nothing reached the git host. Replace or remove the path it names in
+`/config/typehass`, and the next poll seeds the repository.
 
 The sensor isn't stored by Home Assistant, so it is unknown after a Home
 Assistant restart until the Add-on sets it again: on its next start or the next

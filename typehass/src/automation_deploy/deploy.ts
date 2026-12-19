@@ -1,6 +1,6 @@
 import { errorMessage } from "../addon.ts";
 import type { Logger } from "../lib/ha_logger.ts";
-import type { AddonCommitter } from "./git/addon_commits.ts";
+import { type AddonCommitter, UnencryptedPushRefused } from "./git/addon_commits.ts";
 import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
 import { findEditsOnHomeAssistant, findFilesReplaced } from "./project/discarded_edits.ts";
 import { removeIfPresent } from "./system/fs.ts";
@@ -11,6 +11,7 @@ import {
   fetchFailedMessage,
   historyRewrittenMessage,
   unencryptedCommitMessage,
+  unencryptedSeedMessage,
   unsignedCommitMessage,
   unstageableMessage,
 } from "./reporting/messages.ts";
@@ -91,6 +92,14 @@ export function createDeployer(options: {
     try {
       fetched = await fetchBranch(deployed);
     } catch (error) {
+      if (error instanceof UnencryptedPushRefused) {
+        const detail = `Refused to push the seed: ${error.unencrypted.detail}`;
+        logger.warn(detail);
+        return await reporter.report(
+          { state: "unencrypted_commit", deployedCommit: deployed, detail },
+          unencryptedSeedMessage(error.unencrypted),
+        );
+      }
       const detail = `Couldn't fetch the Automation repository: ${errorMessage(error)}`;
       logger.warn(detail);
       fetchFailed = true;

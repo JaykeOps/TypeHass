@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal, match } from "node:assert/strict";
+import { deepStrictEqual, doesNotMatch, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import {
   ATTRIBUTES_FILE,
@@ -118,6 +118,24 @@ for (const [name, { path, create }] of Object.entries(PLAINTEXT_IN_PROJECT)) {
 
     deepStrictEqual(await fx.repository.remoteLog().catch(() => []), []);
     assertPushRefusalLogged(logger, path);
+  });
+
+  Deno.test(`a seed refused for ${name} shows as unencrypted_commit naming the path, and says nothing reached the git host`, async () => {
+    await using fx = await createDeployFixture();
+    await writeFiles(fx.projectDir, { "main.ts": VALID_ENTRYPOINT, "lib/kitchen.ts": "export const kitchen = 1;\n" });
+    await create(`${fx.projectDir}/${path}`);
+
+    await createAutomationDeploy(fx.config, fx.ha).deployNow();
+
+    equal(fx.ha.lastState?.state, "unencrypted_commit");
+    equal(fx.ha.lastState?.deployedCommit, undefined);
+    equal(fx.ha.lastState?.candidateCommit, undefined);
+    match(fx.ha.lastState?.detail ?? "", new RegExp(`^Refused to push the seed: Commit [0-9a-f]{40} .*${path}`));
+    const message = fx.ha.lastNotification?.message ?? "";
+    match(message, new RegExp(path));
+    match(message, /Nothing was pushed/);
+    match(message, /\/config\/typehass/);
+    doesNotMatch(message, /already has/);
   });
 }
 

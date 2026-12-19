@@ -2,12 +2,7 @@ import { errorMessage } from "../addon.ts";
 import { createLogger } from "../lib/ha_logger.ts";
 import { createAddonCommitter } from "./git/addon_commits.ts";
 import { createDeployer, type Trigger } from "./deploy.ts";
-import {
-  configureEncryption,
-  CREATE_REPOSITORY_ENCRYPTION_KEY,
-  decodeRepositoryEncryptionKey,
-  EXPORT_REPOSITORY_ENCRYPTION_KEY,
-} from "./git/encryption.ts";
+import { configureEncryption, decodeRepositoryEncryptionKey } from "./git/encryption.ts";
 import { openDeployedCommitRecord } from "./git/deployed_commit.ts";
 import {
   ADDON_TRANSPORT_KEY,
@@ -23,6 +18,7 @@ import {
 import {
   nonPostQuantumSignersMessage,
   notConfiguredMessage,
+  repositoryEncryptionKeyLog,
   repositoryEncryptionKeyMessage,
 } from "./reporting/messages.ts";
 import { publishManagedPaths } from "./publish.ts";
@@ -130,9 +126,7 @@ export function createAutomationDeploy(
       const problem = config.repositoryEncryptionKey?.trim()
         ? "The Repository encryption key is not a git-crypt key"
         : "No Repository encryption key is set";
-      logger.warn(
-        `${problem}; nothing is seeded and no automations run. Create one with \`${CREATE_REPOSITORY_ENCRYPTION_KEY}\`, and paste the output of \`${EXPORT_REPOSITORY_ENCRYPTION_KEY}\` into repository_encryption_key.`,
-      );
+      logger.warn(repositoryEncryptionKeyLog(problem));
       return await reporter.report(
         { state: "not_configured", detail: `${problem}.` },
         repositoryEncryptionKeyMessage(problem),

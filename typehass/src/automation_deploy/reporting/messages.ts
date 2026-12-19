@@ -5,6 +5,17 @@ import { CREATE_REPOSITORY_ENCRYPTION_KEY, EXPORT_REPOSITORY_ENCRYPTION_KEY } fr
 
 const CREATE_SIGNING_KEY = `${CREATE_POST_QUANTUM_KEY} -C "typehass signing" -f ~/.ssh/typehass_signing`;
 
+const REPOSITORY_ENCRYPTION_KEY_COMMANDS = [
+  "   ```",
+  `   ${CREATE_REPOSITORY_ENCRYPTION_KEY}`,
+  `   ${EXPORT_REPOSITORY_ENCRYPTION_KEY}`,
+  "   ```",
+];
+
+export function repositoryEncryptionKeyLog(problem: string): string {
+  return `${problem}; nothing is seeded and no automations run. Create a Repository encryption key with \`${CREATE_REPOSITORY_ENCRYPTION_KEY}\`, and paste the output of \`${EXPORT_REPOSITORY_ENCRYPTION_KEY}\` into repository_encryption_key.`;
+}
+
 export function notConfiguredMessage(
   missing: string,
   transportKey: string,
@@ -27,10 +38,7 @@ export function notConfiguredMessage(
     "",
     "4. Create a Repository encryption key with git-crypt, which encrypts everything in the Automation repository, and print it base64-encoded:",
     "",
-    "   ```",
-    `   ${CREATE_REPOSITORY_ENCRYPTION_KEY}`,
-    `   ${EXPORT_REPOSITORY_ENCRYPTION_KEY}`,
-    "   ```",
+    ...REPOSITORY_ENCRYPTION_KEY_COMMANDS,
     "",
     "5. In the Add-on's options, set `repository_url` to the repository's SSH URL, list your signing key's public key under `allowed_signers`, and paste the base64 key into `repository_encryption_key`.",
     "6. Restart the Add-on.",
@@ -41,20 +49,12 @@ export function repositoryEncryptionKeyMessage(problem: string): string {
   return [
     `${problem}, so TypeHass seeds nothing and runs no automations. Everything in the Automation repository is encrypted with git-crypt under this key. To create one:`,
     "",
-    "1. On your machine, create the key with git-crypt and keep the file safe. You need it to unlock every clone:",
+    "1. On your machine, create the key with git-crypt and print it base64-encoded. Keep the key file safe: you need it to unlock every clone.",
     "",
-    "   ```",
-    `   ${CREATE_REPOSITORY_ENCRYPTION_KEY}`,
-    "   ```",
+    ...REPOSITORY_ENCRYPTION_KEY_COMMANDS,
     "",
-    "2. Print it base64-encoded:",
-    "",
-    "   ```",
-    `   ${EXPORT_REPOSITORY_ENCRYPTION_KEY}`,
-    "   ```",
-    "",
-    "3. Paste the output into the Add-on's `repository_encryption_key` option.",
-    "4. Restart the Add-on.",
+    "2. Paste the output into the Add-on's `repository_encryption_key` option.",
+    "3. Restart the Add-on.",
   ].join("\n");
 }
 

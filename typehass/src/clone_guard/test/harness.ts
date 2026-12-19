@@ -4,6 +4,7 @@ import {
   createRepositoryEncryptionKey,
   createSshKey,
   type Files,
+  HERMETIC_GIT_ENV,
   isGitCryptCiphertext,
   type SshKey,
 } from "../../automation_deploy/test/fixtures.ts";
@@ -11,12 +12,6 @@ import {
 export const SETUP_GUIDE = new URL("../../../DOCS.md", import.meta.url).pathname;
 
 export const SETUP_SCRIPT_MARKER = "<!-- clone-guard-setup-script -->";
-
-const HERMETIC_GIT_ENV = {
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_TERMINAL_PROMPT: "0",
-};
 
 export type CommandResult = {
   success: boolean;

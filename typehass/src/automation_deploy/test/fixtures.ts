@@ -11,7 +11,7 @@ import {
 
 export const SDK_SOURCE_DIR = new URL("../../lib", import.meta.url).pathname;
 
-const HERMETIC_GIT_ENV = {
+export const HERMETIC_GIT_ENV = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_TERMINAL_PROMPT: "0",

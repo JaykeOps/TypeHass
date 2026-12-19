@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal, match } from "node:assert/strict";
+import { deepStrictEqual, equal, match, ok } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import { createDeployFixture, type DeployFixture, GENERATED_TYPES, readTree, VALID_ENTRYPOINT } from "./fixtures.ts";
 
@@ -18,6 +18,21 @@ async function pullUserClone(fx: DeployFixture): Promise<void> {
   await fx.repository.git("merge", "-q", "--ff-only", "origin/main");
 }
 
+async function publishedTypesSize(fx: DeployFixture): Promise<number> {
+  const blob = await fx.repository.remoteGit("rev-parse", `${fx.repository.branch}:sdk/generated/mod.ts`);
+  return Number(await fx.repository.remoteGit("cat-file", "-s", blob));
+}
+
+function typesWithLights(count: number): string {
+  const lights = Array.from({ length: count }, (_, i) => `"light.light_${String(i).padStart(4, "0")}"`);
+  return `export const ENTITY_IDS = [${lights.join(", ")}] as const;
+export type EntityId = typeof ENTITY_IDS[number];
+
+export const SERVICE_IDS = ["light.turn_on"] as const;
+export type ServiceId = typeof SERVICE_IDS[number];
+`;
+}
+
 function unmanaged(paths: string[]): string[] {
   return paths.filter((path) => !path.startsWith("sdk/") && path !== "tsconfig.json");
 }
@@ -35,10 +50,7 @@ Deno.test("at startup, changed types are published as one Add-on-signed commit t
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, userTip);
   equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
-  equal(
-    await fx.repository.remoteFile("sdk/generated/mod.ts"),
-    NEW_GENERATED_TYPES.trimEnd(),
-  );
+  ok((await fx.repository.remoteFile("sdk/generated/mod.ts")).startsWith(NEW_GENERATED_TYPES));
   equal(await fx.repository.remoteFile("main.ts"), VALID_ENTRYPOINT.trimEnd());
   const paths = await fx.repository.changedPaths(published);
   deepStrictEqual(unmanaged(paths), []);
@@ -66,10 +78,7 @@ Deno.test("types regenerated while started are published, and not once stopped",
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, atStartup);
   equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
-  equal(
-    await fx.repository.remoteFile("sdk/generated/mod.ts"),
-    NEW_GENERATED_TYPES.trimEnd(),
-  );
+  ok((await fx.repository.remoteFile("sdk/generated/mod.ts")).startsWith(NEW_GENERATED_TYPES));
 
   await deploy.stop();
   await fx.typegen.regenerate(GENERATED_TYPES);
@@ -90,6 +99,74 @@ Deno.test("publishing unchanged SDK and types makes no commit", async () => {
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
 
   deepStrictEqual(await fx.repository.remoteLog(), published);
+});
+
+Deno.test("the published types are padded to a power-of-two size of at least 64 KiB", async () => {
+  await using fx = await createDeployFixture();
+  await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.user },
+  );
+
+  await fx.start(createAutomationDeploy(fx.config, fx.ha));
+
+  equal(await publishedTypesSize(fx), 65536);
+});
+
+Deno.test("generated types past 64 KiB are padded to the next power of two", async () => {
+  await using fx = await createDeployFixture();
+  await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.user },
+  );
+  await Deno.writeTextFile(fx.config.generatedTypesFile, typesWithLights(4000));
+
+  await fx.start(createAutomationDeploy(fx.config, fx.ha));
+
+  equal(await publishedTypesSize(fx), 131072);
+});
+
+Deno.test("adding an entity that keeps the types in the same size bucket leaves the published size unchanged", async () => {
+  await using fx = await createDeployFixture();
+  await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.user },
+  );
+  const deploy = createAutomationDeploy(fx.config, fx.ha);
+  await fx.start(deploy);
+  const [before] = await fx.repository.remoteLog();
+  const sizeBefore = await publishedTypesSize(fx);
+
+  await fx.typegen.regenerate(NEW_GENERATED_TYPES);
+
+  const [after] = await fx.repository.remoteLog();
+  equal(after === before, false);
+  equal(await publishedTypesSize(fx), sizeBefore);
+});
+
+Deno.test("the padded types still type-check and export the same entity and service IDs", async () => {
+  await using fx = await createDeployFixture();
+  await fx.repository.commitAndPush(
+    { "main.ts": VALID_ENTRYPOINT },
+    { signWith: fx.user },
+  );
+  await Deno.writeTextFile(fx.config.generatedTypesFile, NEW_GENERATED_TYPES);
+  await fx.start(createAutomationDeploy(fx.config, fx.ha));
+
+  const clone = `${fx.dir}/laptop`;
+  await fx.repository.git("clone", "-q", fx.repository.url, clone);
+  const published = `${clone}/sdk/generated/mod.ts`;
+  const result = await new Deno.Command(Deno.execPath(), {
+    args: ["check", "--no-lock", "--no-config", published],
+    env: { NO_COLOR: "1" },
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  equal(result.success, true, new TextDecoder().decode(result.stderr));
+  const { ENTITY_IDS, SERVICE_IDS } = await import(`file://${published}`);
+  deepStrictEqual(ENTITY_IDS, ["light.kitchen", "light.porch"]);
+  deepStrictEqual(SERVICE_IDS, ["light.turn_on"]);
 });
 
 Deno.test("a user push that lands during a publish is rebased onto, and both survive", async () => {
@@ -116,10 +193,7 @@ Deno.test("a user push that lands during a publish is rebased onto, and both sur
     await fx.repository.remoteFile("lib/porch.ts"),
     "export const porch = 1;",
   );
-  equal(
-    await fx.repository.remoteFile("sdk/generated/mod.ts"),
-    NEW_GENERATED_TYPES.trimEnd(),
-  );
+  ok((await fx.repository.remoteFile("sdk/generated/mod.ts")).startsWith(NEW_GENERATED_TYPES));
 });
 
 Deno.test("a published commit alone doesn't redeploy, and a user commit on top of it deploys normally", async () => {

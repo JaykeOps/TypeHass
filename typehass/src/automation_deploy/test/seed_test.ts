@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal, match } from "node:assert/strict";
+import { deepStrictEqual, equal, match, ok } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import {
   createDeployFixture,
@@ -240,10 +240,7 @@ Deno.test("after seeding, the Add-on publishes sdk/ on top of the seed without a
   const [published, parent] = await fx.repository.remoteLog();
   equal(parent, seed);
   equal(await fx.repository.isSignedBy(published, fx.addonSigning), true);
-  equal(
-    await fx.repository.remoteFile("sdk/generated/mod.ts"),
-    newTypes.trimEnd(),
-  );
+  ok((await fx.repository.remoteFile("sdk/generated/mod.ts")).startsWith(newTypes));
   deepStrictEqual(
     (await fx.repository.changedPaths(published)).filter((path) =>
       !path.startsWith("sdk/") && path !== "tsconfig.json"

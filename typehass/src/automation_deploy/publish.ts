@@ -1,7 +1,8 @@
 import type { Logger } from "../lib/ha_logger.ts";
 import type { AddonCommitter } from "./git/addon_commits.ts";
-import { removeIfPresent } from "./system/fs.ts";
+import { exists, removeIfPresent } from "./system/fs.ts";
 import { MANAGED_PATHS, type ManagedSources, writeManagedPaths } from "./project/managed_paths.ts";
+import { padToSizeBucket } from "./project/padded_types.ts";
 
 export async function publishManagedPaths(options: {
   url: string;
@@ -17,6 +18,7 @@ export async function publishManagedPaths(options: {
   await Deno.mkdir(sourceDir, { recursive: true });
   try {
     await writeManagedPaths(sourceDir, options.sources);
+    await padGeneratedTypes(sourceDir);
     let branchMissing = false;
     const commit = await committer.commitAndPush(options.url, (parent) => {
       branchMissing = parent === undefined;
@@ -37,4 +39,9 @@ export async function publishManagedPaths(options: {
   } finally {
     await removeIfPresent(sourceDir);
   }
+}
+
+async function padGeneratedTypes(sourceDir: string): Promise<void> {
+  const generatedTypes = `${sourceDir}/sdk/generated/mod.ts`;
+  if (await exists(generatedTypes)) await padToSizeBucket(generatedTypes);
 }

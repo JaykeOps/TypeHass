@@ -308,17 +308,14 @@ Deno.test("a merge commit signed by the Add-on's key is refused even if it touch
 
 Deno.test("an Add-on commit doesn't vouch for an unsigned user commit on the first deploy", async () => {
   await using fx = await createDeployFixture();
-  await fx.repository.commitAndPush({ "main.ts": EVIL_ENTRYPOINT });
+  await fx.repository.commit({ "main.ts": EVIL_ENTRYPOINT });
+  await fx.repository.commitAndPush(
+    { "sdk/mod.ts": "export {};\n" },
+    { signWith: fx.addonSigning },
+  );
 
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
 
-  equal(
-    await fx.repository.isSignedBy(
-      (await fx.repository.remoteLog())[0],
-      fx.addonSigning,
-    ),
-    true,
-  );
   deepStrictEqual(await readTree(fx.projectDir), {});
   equal(fx.ha.restarts, 0);
   equal(fx.ha.lastState?.state, "unsigned_commit");

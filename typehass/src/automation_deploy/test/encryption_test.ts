@@ -1,7 +1,6 @@
 import { deepStrictEqual, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import {
-  ATTRIBUTES_FILE,
   createDeployFixture,
   GENERATED_TYPES,
   isGitCryptCiphertext,
@@ -126,19 +125,4 @@ Deno.test("publishes leave only ciphertext in sdk/ and tsconfig.json, and an unc
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
 
   deepStrictEqual(await fx.repository.remoteLog(), [published, userTip]);
-});
-
-Deno.test("with the attributes file emptied on the git host, a publish still stores the SDK encrypted", async () => {
-  await using fx = await createDeployFixture();
-  await fx.repository.commitAndPush({ "main.ts": VALID_ENTRYPOINT }, { signWith: fx.user });
-  const deploy = createAutomationDeploy(fx.config, fx.ha);
-  await fx.start(deploy);
-  const downgrade = await fx.repository.commitAndPush({ [ATTRIBUTES_FILE]: "" });
-
-  await fx.typegen.regenerate(`${GENERATED_TYPES}export const MORE = 1;\n`);
-
-  const [published, parent] = await fx.repository.remoteLog();
-  equal(parent, downgrade);
-  equal(isGitCryptCiphertext(await fx.repository.remoteBlob("sdk/generated/mod.ts", published)), true);
-  equal(isGitCryptCiphertext(await fx.repository.remoteBlob("tsconfig.json", published)), true);
 });

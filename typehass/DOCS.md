@@ -420,7 +420,10 @@ The Automation project is the root of the repository:
   `chore(typehass): publish the SDK and generated
   types` after it starts and
   whenever your entities or services change, so run `git pull --rebase` before
-  you push. These commits touch nothing else.
+  you push. These commits touch nothing else. The Add-on publishes only on top
+  of a commit that passes its signature and encryption checks: while the branch
+  holds a commit refused as `unsigned_commit`, `unencrypted_commit` or
+  `history_rewritten`, it skips the publish, and the deploy sensor shows why.
 
 ```ts
 import type { TypeHassContext } from "typehass";

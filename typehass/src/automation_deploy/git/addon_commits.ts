@@ -2,6 +2,7 @@ import { errorMessage } from "../../addon.ts";
 import type { Logger } from "../../lib/ha_logger.ts";
 import { run } from "../system/command.ts";
 import { exists, ignoreNotFound } from "../system/fs.ts";
+import { findUnencryptedCommit } from "./encrypted_history.ts";
 import { ATTRIBUTES_FILE, ENCRYPTION_RULES } from "./encryption.ts";
 import { ADDON_SIGNING_KEY, addonKeyFile } from "./keys.ts";
 import type { Repository } from "./repository.ts";
@@ -99,8 +100,11 @@ export function createAddonCommitter(options: {
 
     async commitAndPush(url, build) {
       for (let attempt = 1;; attempt++) {
-        const commit = await build(await repository.fetchTipIfPresent(url));
+        const parent = await repository.fetchTipIfPresent(url);
+        const commit = await build(parent);
         if (!commit) return undefined;
+        const unencrypted = await findUnencryptedCommit(repository, parent, commit);
+        if (unencrypted) throw new Error(`Refused to push ${commit}: ${unencrypted.detail}`);
         try {
           await repository.push(url, commit);
           return commit;

@@ -74,6 +74,7 @@ export function createAutomationDeploy(
     dataDir: config.dataDir,
     logger,
   });
+  const verifier = createVerifier(repository, signersFiles);
   const sources = {
     sdkSourceDir: config.sdkSourceDir,
     generatedTypesFile: config.generatedTypesFile,
@@ -86,7 +87,7 @@ export function createAutomationDeploy(
     denoDir: config.denoDir,
     sources,
     repository,
-    verifier: createVerifier(repository, signersFiles),
+    verifier,
     committer,
     deployedCommit,
     reporter,
@@ -163,6 +164,9 @@ export function createAutomationDeploy(
       branch: config.branch,
       dataDir: config.dataDir,
       sources,
+      repository,
+      verifier,
+      deployedCommit,
       committer,
       logger,
     });

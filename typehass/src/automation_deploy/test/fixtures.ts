@@ -261,6 +261,20 @@ export class AutomationRepository {
     return listing.split("\0").filter(Boolean).sort();
   }
 
+  async plaintextBlobsOnHost(): Promise<string[]> {
+    const objects = await this.remoteGit("rev-list", "--objects", "--all");
+    const plaintext = [];
+    for (const line of objects.split("\n")) {
+      const at = line.indexOf(" ");
+      const [hash, path] = [line.slice(0, at), line.slice(at + 1)];
+      if (at < 0 || path === ATTRIBUTES_FILE) continue;
+      if (await this.remoteGit("cat-file", "-t", hash) !== "blob") continue;
+      const blob = await execBytes("git", ["--git-dir", this.remoteDir, "cat-file", "blob", hash]);
+      if (!isGitCryptCiphertext(blob)) plaintext.push(path);
+    }
+    return plaintext;
+  }
+
   async remoteDecrypted(path: string, ref = this.branch): Promise<Uint8Array> {
     const blob = await this.remoteBlob(path, ref);
     if (path === ATTRIBUTES_FILE) return blob;
@@ -322,17 +336,17 @@ function signingArgs(key: SshKey | undefined): string[] {
 export class RecordingLogger implements Logger {
   readonly entries: { level: string; message: string }[] = [];
 
-  debug(message: string): void {
-    this.entries.push({ level: "debug", message });
+  debug(message: string, data?: unknown): void {
+    this.record("debug", message, data);
   }
-  info(message: string): void {
-    this.entries.push({ level: "info", message });
+  info(message: string, data?: unknown): void {
+    this.record("info", message, data);
   }
-  warn(message: string): void {
-    this.entries.push({ level: "warn", message });
+  warn(message: string, data?: unknown): void {
+    this.record("warn", message, data);
   }
-  error(message: string): void {
-    this.entries.push({ level: "error", message });
+  error(message: string, data?: unknown): void {
+    this.record("error", message, data);
   }
   child(): Logger {
     return this;
@@ -340,6 +354,10 @@ export class RecordingLogger implements Logger {
 
   messages(level: string): string[] {
     return this.entries.filter((entry) => entry.level === level).map((entry) => entry.message);
+  }
+
+  private record(level: string, message: string, data: unknown): void {
+    this.entries.push({ level, message: data === undefined ? message : `${message}: ${data}` });
   }
 }
 

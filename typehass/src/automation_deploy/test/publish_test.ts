@@ -2,7 +2,6 @@ import { deepStrictEqual, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import { createDeployFixture, type DeployFixture, GENERATED_TYPES, readTree, VALID_ENTRYPOINT } from "./fixtures.ts";
 
-/** Generated types after an entity was added in Home Assistant. */
 const NEW_GENERATED_TYPES = `export const ENTITY_IDS = ["light.kitchen", "light.porch"] as const;
 export type EntityId = typeof ENTITY_IDS[number];
 
@@ -10,18 +9,15 @@ export const SERVICE_IDS = ["light.turn_on"] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 `;
 
-/** An entrypoint an attacker would like to see running. */
 const EVIL_ENTRYPOINT = `export default function main(): void {}
 export const evil = "runs in the house";
 `;
 
-/** `git pull` in the user's working clone. */
 async function pullUserClone(fx: DeployFixture): Promise<void> {
   await fx.repository.git("fetch", "-q", "origin");
   await fx.repository.git("merge", "-q", "--ff-only", "origin/main");
 }
 
-/** Paths in `paths` that aren't Add-on-managed. */
 function unmanaged(paths: string[]): string[] {
   return paths.filter((path) => !path.startsWith("sdk/") && path !== "tsconfig.json");
 }
@@ -242,7 +238,6 @@ Deno.test("an Add-on commit doesn't vouch for an unsigned user commit on the fir
   await using fx = await createDeployFixture();
   await fx.repository.commitAndPush({ "main.ts": EVIL_ENTRYPOINT });
 
-  // The startup publish lands on the unsigned commit before the first fetch.
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
 
   equal(
@@ -374,7 +369,6 @@ Deno.test("publishing to a branch that doesn't exist yet makes no commit", async
 
 Deno.test("a deploy requested from Home Assistant accepts a published commit without a restart, like a poll", async () => {
   await using fx = await createDeployFixture();
-  // The first poll seeds the empty repository; build on top of the seed.
   await fx.start(createAutomationDeploy(fx.config, fx.ha));
   await fx.repository.pull();
   await fx.repository.commitAndPush(

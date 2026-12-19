@@ -1,60 +1,31 @@
-/**
- * The Add-on's local, bare copy of the Automation repository, and the git
- * plumbing every other part of the module goes through. git runs with no
- * global or system config, never prompts, and reaches the Automation
- * repository over SSH with the Add-on transport key.
- */
 import { run } from "../system/command.ts";
 import { exists } from "../system/fs.ts";
 import { ADDON_TRANSPORT_KEY, addonKeyFile } from "./keys.ts";
 
-/** A file in a commit's tree. */
 export type TreeEntry = { mode: string; hash: string; path: string };
 
 export type Repository = {
-  /** The bare repository's directory. */
   readonly dir: string;
-  /** The environment every git command here runs with. */
   readonly env: Record<string, string>;
-  /** Run git in the bare repository and return its trimmed stdout. */
   git(...args: string[]): Promise<string>;
-  /** Create the bare repository if it doesn't exist yet. */
   init(): Promise<void>;
-  /** The names of every branch in the Automation repository at `url`. */
   listBranches(url: string): Promise<string[]>;
-  /** Fetch the branch and return its tip. */
   fetchTip(url: string): Promise<string>;
-  /** Fetch the branch and return its tip; undefined if it doesn't exist. */
   fetchTipIfPresent(url: string): Promise<string | undefined>;
-  /** Push `commit` to the branch. Fails unless it fast-forwards. */
   push(url: string, commit: string): Promise<void>;
-  /** Point `ref` at `commit`, which keeps it from being pruned. */
   setRef(ref: string, commit: string): Promise<void>;
-  /** Whether the repository holds commit `sha`. */
   hasCommit(sha: string): Promise<boolean>;
-  /** Whether `ancestor` is reachable from `commit`. */
   isAncestor(ancestor: string, commit: string): Promise<boolean>;
-  /** The commits after `from` up to `to`. */
   commitsBetween(from: string, to: string): Promise<string[]>;
-  /**
-   * The paths commit `sha` changes against its first parent, or everything
-   * it holds for a root commit. Renames count as a delete and an add.
-   */
   changedPaths(sha: string): Promise<string[]>;
-  /** The tree of commit `sha`. */
   treeOf(sha: string): Promise<string>;
-  /** Every file in commit `sha`. */
   listTree(sha: string): Promise<TreeEntry[]>;
-  /** The content of `path` in commit `sha`; throws if it has none. */
   showFile(sha: string, path: string): Promise<string>;
-  /** The git blob hash of each file in `paths`, in order. */
   hashFiles(paths: string[]): Promise<string[]>;
-  /** Write every file of commit `sha` into `dir`. Runs no hooks. */
   checkoutInto(dir: string, sha: string): Promise<void>;
 };
 
 export function openRepository(options: {
-  /** The Add-on's private data directory; the repository lives in it. */
   dataDir: string;
   branch: string;
 }): Repository {

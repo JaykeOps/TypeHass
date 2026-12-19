@@ -11,12 +11,10 @@ import {
   VALID_ENTRYPOINT,
 } from "./fixtures.ts";
 
-/** An entrypoint an attacker would like to see running. */
 const EVIL_ENTRYPOINT = `export default function main(): void {}
 export const evil = "runs in the house";
 `;
 
-/** Deploy one signed commit, so later tests have a previous tree. */
 async function deployGoodCommit(fx: DeployFixture): Promise<{
   sha: string;
   tree: Files;
@@ -92,7 +90,6 @@ Deno.test("the SDK's own tests are not deployed with it", async () => {
   );
 });
 
-/** Paths under sdk/ that are test code: a test/ folder or a `*_test.ts`. */
 function sdkTestFiles(paths: string[] | Files): string[] {
   const list = Array.isArray(paths) ? paths : Object.keys(paths);
   return list.filter((path) => /^sdk\/(.+\/)?(test\/|[^/]*_test\.ts$)/.test(path));
@@ -408,8 +405,6 @@ Deno.test("the Add-on transport key is never accepted as an allowed signer, even
 
   deepStrictEqual(await readTree(fx.projectDir), {});
   equal(fx.ha.restarts, 0);
-  // It is an Ed25519 key, so listing it is a Classical key error before the
-  // own-key filter runs; the signing key test above covers that filter.
   equal(fx.ha.lastState?.state, "not_configured");
   match(fx.ha.lastState?.detail ?? "", /post-quantum/);
 });
@@ -451,7 +446,6 @@ Deno.test("polling deploys a pushed commit", async () => {
     fx.ha,
   );
   await deploy.start();
-  // The first poll seeds the empty repository; build on top of the seed.
   await deploy.deployNow();
   await fx.repository.pull();
   try {
@@ -641,7 +635,6 @@ Deno.test("a deploy with no edits made on Home Assistant raises no discarded-edi
     { signWith: fx.user },
   );
   await deploy.deployNow();
-  // The Add-on itself rewrites its managed paths between deploys.
   await Deno.writeTextFile(
     `${fx.projectDir}/sdk/generated/mod.ts`,
     `${GENERATED_TYPES}export const MORE = 1;\n`,

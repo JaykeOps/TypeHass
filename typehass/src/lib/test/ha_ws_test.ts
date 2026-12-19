@@ -4,11 +4,6 @@ import { HomeAssistantWs } from "../ha_ws.ts";
 
 type Message = Record<string, unknown>;
 
-/**
- * A stand-in for Home Assistant's WebSocket API: it authenticates any token,
- * records what the client sends, and lets a test push events and drop the
- * connection.
- */
 class FakeHomeAssistantSocket extends EventTarget {
   static readonly OPEN = 1;
   static readonly CLOSED = 3;
@@ -47,7 +42,6 @@ class FakeHomeAssistantSocket extends EventTarget {
     );
   }
 
-  /** Fire an event to every subscription the client has for `eventType`. */
   fire(eventType: string, data: unknown): void {
     for (const message of this.subscriptions(eventType)) {
       this.receive({

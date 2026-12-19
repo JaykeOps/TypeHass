@@ -1,8 +1,3 @@
-/**
- * Starts the Automation deploy module inside the running Add-on, configured
- * from the Add-on's options. When it isn't configured, the module reports
- * `not_configured` and the Add-on must run no automations.
- */
 import {
   DATA_DIR,
   DENO_DIR,
@@ -21,7 +16,6 @@ import { type AutomationDeploy, createAutomationDeploy } from "./mod.ts";
 
 const OPTIONS_FILE = `${DATA_DIR}/options.json`;
 
-/** `ws` is the Add-on's WebSocket connection; deploy requests arrive on it. */
 export async function runAutomationDeployDaemon(
   ws: HomeAssistantWs,
 ): Promise<AutomationDeploy> {
@@ -45,7 +39,6 @@ export async function runAutomationDeployDaemon(
     logger,
   }, createSupervisorHomeAssistant(supervisorToken(), ws, logger));
 
-  // Startup work runs in the background; the Automation project loads now.
   void deploy.start();
   return deploy;
 }

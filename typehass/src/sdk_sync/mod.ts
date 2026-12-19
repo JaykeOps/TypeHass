@@ -26,15 +26,10 @@ async function ensureDir(path: string): Promise<void> {
   await Deno.mkdir(path, { recursive: true });
 }
 
-/** The SDK's own tests: a `test/` folder or a `*_test.ts` file. */
 function isSdkTest(entry: Deno.DirEntry): boolean {
   return entry.isDirectory ? entry.name === "test" : entry.name.endsWith("_test.ts");
 }
 
-/**
- * Copy the SDK from `sourceDir` into `targetDir`, leaving out its own tests,
- * so they never reach the Automation project or the Automation repository.
- */
 export async function copySdk(
   sourceDir: string,
   targetDir: string,
@@ -86,10 +81,6 @@ export async function readExistingJsonConfig(
   return {};
 }
 
-/**
- * `config` (a parsed deno.json) with the `typehass*` import entries merged in.
- * The Add-on's entries win over the user's.
- */
 export function mergeTypehassImports(
   config: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -116,10 +107,6 @@ async function writeDenoConfig(configFile: string): Promise<void> {
   );
 }
 
-/**
- * The editor tsconfig.json the Add-on writes, merged over `existingConfig`.
- * Pass `{}` for the Add-on's own config with nothing of the user's.
- */
 export function buildTsConfig(
   existingConfig: Record<string, unknown>,
 ): Record<string, unknown> {

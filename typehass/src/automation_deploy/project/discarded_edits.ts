@@ -1,28 +1,12 @@
-/**
- * Files in the Automation project that a deploy replaces although they were
- * changed on Home Assistant, so whoever changed them can be told.
- */
 import { bytesEqual, listFiles } from "../system/fs.ts";
 import { DENO_JSON, isManaged, mergedDenoJson } from "./managed_paths.ts";
 import type { Repository } from "../git/repository.ts";
 
-/** A file in the Automation project changed on Home Assistant since a deploy. */
 export type DiscardedEdit = {
-  /** Relative to the Automation project. */
   path: string;
-  /**
-   * `edited`, `added` or `deleted` on Home Assistant since the last deploy;
-   * with no deploy to compare with, `overwritten` or `deleted` by this one.
-   */
   change: "edited" | "added" | "deleted" | "overwritten";
 };
 
-/**
- * Files in the Automation project that differ from the tree `deployed` put
- * there: edited, added or deleted on Home Assistant since. The Add-on-managed
- * paths are left out, and `deno.json` is compared with the merged one the
- * deploy wrote, since the Add-on changes both itself.
- */
 export async function findEditsOnHomeAssistant(
   repository: Repository,
   projectDir: string,
@@ -63,12 +47,6 @@ export async function findEditsOnHomeAssistant(
   return byPath(edits);
 }
 
-/**
- * Files in the Automation project that mirroring the staged commit
- * overwrites or deletes, for a deploy with no last deploy to compare with.
- * The Add-on-managed paths and `deno.json` are left out, as in
- * `findEditsOnHomeAssistant`. Only regular files are read, on both sides.
- */
 export async function findFilesReplaced(
   stagingDir: string,
   projectDir: string,

@@ -1,17 +1,8 @@
-/**
- * The Add-on's option schema in config.yaml refuses a Classical key under
- * `allowed_signers`, so Home Assistant won't save one.
- *
- * The Supervisor validates each list item of a `match(<regex>)` type with
- * voluptuous' `Match`, which is Python's `re.match`: anchored at the start
- * only. The pattern is applied the same way here.
- */
 import { equal } from "node:assert/strict";
 import { createSshKey, FIDO_PUBLIC_KEY, type SshKeyType } from "./fixtures.ts";
 
 const CONFIG_YAML = new URL("../../../config.yaml", import.meta.url);
 
-/** The item type of `schema.allowed_signers` in config.yaml, unquoted. */
 async function allowedSignersItemType(): Promise<string> {
   const yaml = await Deno.readTextFile(CONFIG_YAML);
   const item = yaml.match(/^schema:\n(?: {2}.*\n)*? {2}allowed_signers:\n {4}- (.+)$/m)?.[1];
@@ -21,16 +12,13 @@ async function allowedSignersItemType(): Promise<string> {
   return item;
 }
 
-/** Whether the Supervisor would save `value` as an `allowed_signers` item. */
 async function supervisorAccepts(value: string): Promise<boolean> {
   const type = await allowedSignersItemType();
   const pattern = type.match(/^match\((.*)\)$/)?.[1];
   if (pattern === undefined) throw new Error(`allowed_signers items are ${type}, not match(...)`);
-  // Python's re.match: anchored at the start, not the end.
   return new RegExp(`^(?:${pattern})`).test(value);
 }
 
-/** A temp directory for keys, removed when disposed. */
 async function createKeysDir(): Promise<{ path: string } & AsyncDisposable> {
   const path = await Deno.makeTempDir({ prefix: "typehass-schema-" });
   return {

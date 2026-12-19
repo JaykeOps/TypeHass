@@ -1,7 +1,3 @@
-/**
- * Allowed signers must be post-quantum (ADR 0002): a Classical key in the
- * list is a configuration error, and there is no option to allow one.
- */
 import { deepStrictEqual, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import {
@@ -15,16 +11,10 @@ import {
   VALID_ENTRYPOINT,
 } from "./fixtures.ts";
 
-/** The public key line of a new key of `type` the user made. */
 async function userKey(fx: DeployFixture, type: SshKeyType): Promise<string> {
   return (await createSshKey(`${fx.dir}/keys`, `user-${type}`, type)).publicKey;
 }
 
-/**
- * Deploy with `allowedSigners` after a commit signed by the user, and assert
- * that nothing ran and that the notification and an error log name every
- * key in `classical` and show how to create a post-quantum one.
- */
 async function assertRefusedAsClassical(
   fx: DeployFixture,
   allowedSigners: string[],

@@ -14,7 +14,6 @@ const OTHER_ENTRYPOINT = `${VALID_ENTRYPOINT}
 export const rewritten = true;
 `;
 
-/** Deploy one signed commit, so the tests have a last deployed commit. */
 async function deployGoodCommit(fx: DeployFixture): Promise<{
   sha: string;
   tree: Files;
@@ -30,7 +29,6 @@ async function deployGoodCommit(fx: DeployFixture): Promise<{
   return { sha, tree: await readTree(fx.projectDir), deploy };
 }
 
-/** Replace the last commit in the user's clone and force-push it. */
 async function forcePushAmended(
   fx: DeployFixture,
   files: Files,
@@ -121,7 +119,6 @@ Deno.test("accepting a rollback deploys the older commit even with an Add-on com
   const previous = await deployGoodCommit(fx);
   await fx.repository.git("reset", "-q", "--hard", older);
   await fx.repository.push();
-  // The startup publish puts an Add-on commit on the rolled-back tip.
   await fx.start(previous.deploy);
   const [published] = await fx.repository.remoteLog();
   equal(fx.ha.lastState?.state, "history_rewritten");
@@ -209,7 +206,6 @@ Deno.test("accept_history_rewrite doesn't deploy an unsigned commit hidden under
   const unsigned = await fx.repository.commitAndPush({
     "main.ts": OTHER_ENTRYPOINT,
   });
-  // The startup publish puts an Add-on commit on the unsigned tip.
   await fx.start(previous.deploy);
   const [published] = await fx.repository.remoteLog();
 

@@ -10,7 +10,5 @@ const deploy = await runAutomationDeployDaemon(ha);
 if (deploy.configured) {
   await runAutomationDaemon(ha, deploy.reportLoadResult);
 } else {
-  // No automations run until the Automation repository is configured; stay
-  // up to keep reporting not_configured.
   await keepAlive();
 }

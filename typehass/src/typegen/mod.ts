@@ -80,7 +80,6 @@ ${values.map((value) => `  ${JSON.stringify(value)},`).join("\n")}
 
 const regenerationListeners: Array<() => void> = [];
 
-/** Call `listener` whenever typegen writes types that differ from before. */
 export function onTypesRegenerated(listener: () => void): void {
   regenerationListeners.push(listener);
 }

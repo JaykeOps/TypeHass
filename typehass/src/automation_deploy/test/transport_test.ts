@@ -10,7 +10,6 @@ Deno.test("fetching and pushing authenticate with the Add-on transport key", asy
   );
   using host = await serveOverSsh(fx.repository, fx.dir, fx.addonTransport);
 
-  // The startup publish fetches and pushes; the deploy fetches.
   await fx.start(createAutomationDeploy({ ...fx.config, repositoryUrl: host.url }, fx.ha));
 
   const [published, parent] = await fx.repository.remoteLog();

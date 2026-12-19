@@ -1,42 +1,19 @@
-/**
- * Which commits may be deployed: the signature rules of ADR 0002.
- *
- * A commit counts when it carries a good signature by an allowed key, or
- * when it is one of the Add-on's own commits: signed by the Add-on's key,
- * exactly one parent (never a merge), and changing nothing outside the
- * Add-on-managed paths. Such a commit can't change user code.
- */
 import type { SignersFiles } from "./keys.ts";
 import { isManaged } from "../project/managed_paths.ts";
 import type { Repository } from "./repository.ts";
 
-/** A commit's signature, verified against one allowed-signers file. */
 type CommitSignature = {
   sha: string;
-  /** Whether it carries a good signature by one of the listed keys. */
   verified: boolean;
-  /** The key that signed it, if it is signed at all. */
   signer: string;
   parents: string[];
 };
 
 export type Verifier = {
-  /**
-   * Why `tip` may not be deployed for want of signatures, if it may not.
-   *
-   * With a `baseline` (the last deployed commit, an ancestor of `tip`), every
-   * commit after it, merge commits included, must be signed by an allowed
-   * key or be an Add-on commit.
-   *
-   * Without one, the first-deploy rule applies: walk back from `tip` over
-   * Add-on commits, and the first commit that isn't one must be signed by an
-   * allowed key. The history beneath it is not verified.
-   */
   findUnsignedCommit(
     baseline: string | undefined,
     tip: string,
   ): Promise<string | undefined>;
-  /** Whether every commit after `deployed` up to `tip` is an Add-on commit. */
   onlyAddonCommitsSince(deployed: string, tip: string): Promise<boolean>;
 };
 
@@ -44,10 +21,6 @@ export function createVerifier(
   repository: Repository,
   signersFiles: SignersFiles,
 ): Verifier {
-  /**
-   * The signature of every commit that the `git log` arguments `revs`
-   * select, verified against the allowed signers or the Add-on's own key.
-   */
   async function readSignatures(
     signers: keyof SignersFiles,
     ...revs: string[]
@@ -70,10 +43,6 @@ export function createVerifier(
     });
   }
 
-  /**
-   * `sha`'s parents, and whether it is signed by the Add-on's key and changes
-   * only Add-on-managed paths.
-   */
   async function readAddonCommit(
     sha: string,
   ): Promise<{ managedOnly: boolean; parents: string[] }> {
@@ -92,12 +61,6 @@ export function createVerifier(
     return managedOnly && parents.length === 1;
   }
 
-  /**
-   * `tip`, or the nearest commit beneath it that isn't an Add-on commit.
-   * Add-on commits have exactly one parent, so the walk is a straight line.
-   * Undefined when the walk ends at an Add-on-signed root commit that
-   * changes only managed paths: there is no user commit beneath.
-   */
   async function firstNonAddonCommit(
     tip: string,
   ): Promise<string | undefined> {
@@ -140,7 +103,6 @@ export function createVerifier(
   };
 }
 
-/** Why `commit` doesn't count as signed. */
 function unsignedDetail(commit: CommitSignature): string {
   return `Commit ${commit.sha} is ${
     commit.signer ? `signed by ${commit.signer}, which is not an allowed key` : "not signed"

@@ -33,7 +33,6 @@ Deno.test("keepAlive keeps a process with nothing else to do running", async () 
   }
 });
 
-/** The Automation project only receives the context; these tests never use `ha`. */
 const ctx = {
   ha: undefined,
   logger: createLogger("automations", "silent"),

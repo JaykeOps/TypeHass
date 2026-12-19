@@ -1,18 +1,8 @@
-/** Seeding an empty Automation repository from Home Assistant. */
 import type { Logger } from "../lib/ha_logger.ts";
 import type { AddonCommitter } from "./git/addon_commits.ts";
 import type { DeployedCommitRecord } from "./git/deployed_commit.ts";
 import type { Repository } from "./git/repository.ts";
 
-/**
- * Seed the branch of the empty Automation repository: commit the Automation
- * project as it is on Home Assistant, managed paths included, as a root
- * commit signed by the Add-on, push it and record it as deployed. It's
- * already what runs, so nothing is verified, checked or restarted. If
- * someone else creates the branch first, that tip is returned unseeded and
- * deploys under the normal rules. Returns the branch tip and whether it is
- * the seed.
- */
 export async function seed(options: {
   url: string;
   branch: string;

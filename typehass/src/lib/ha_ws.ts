@@ -19,7 +19,6 @@ type StateChangedHandler<E extends EntityId> = (
   event: StateChangedEvent<E>,
 ) => void;
 
-/** Receives the `data` of a Home Assistant event. */
 export type EventHandler = (data: unknown) => void;
 
 export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
@@ -35,7 +34,6 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
 
   private eventHandlers = new Map<string, EventHandler[]>();
 
-  /** Event types with a `subscribe_events` on the current connection. */
   private subscribedEventTypes = new Set<string>();
 
   private constructor(
@@ -182,7 +180,6 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
     }
   }
 
-  /** Subscribe to `eventType` once; later calls are no-ops. */
   private subscribe(eventType: string) {
     if (this.subscribedEventTypes.has(eventType)) return;
 
@@ -215,11 +212,6 @@ export class HomeAssistantWs<TEntityId extends EntityId = EntityId> {
     this.subscribe("state_changed");
   }
 
-  /**
-   * Call `handler` with the data of every Home Assistant event of
-   * `eventType`, such as a custom event fired from a script or automation.
-   * The subscription survives reconnects.
-   */
   onEvent(eventType: string, handler: EventHandler) {
     const handlers = this.eventHandlers.get(eventType) ?? [];
 

@@ -1,18 +1,11 @@
-/** Publishing the Add-on's SDK, generated types and tsconfig.json. */
 import type { Logger } from "../lib/ha_logger.ts";
 import type { AddonCommitter } from "./git/addon_commits.ts";
 import { removeIfPresent } from "./system/fs.ts";
 import { MANAGED_PATHS, type ManagedSources, writeManagedPaths } from "./project/managed_paths.ts";
 
-/**
- * When the Add-on-managed paths differ from the branch tip, commit only
- * those paths, signed by the Add-on, and push. Never deploys anything.
- * Does nothing while the branch doesn't exist.
- */
 export async function publishManagedPaths(options: {
   url: string;
   branch: string;
-  /** The Add-on's private data directory, for the files to commit. */
   dataDir: string;
   sources: ManagedSources;
   committer: AddonCommitter;

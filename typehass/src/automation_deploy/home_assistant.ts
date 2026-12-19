@@ -1,9 +1,3 @@
-/**
- * The real Home Assistant port: the Supervisor API for restarts, Home
- * Assistant's REST API (through the Supervisor proxy) for the deploy sensor
- * and notification, and the Add-on's WebSocket connection for deploy
- * requests. Uses the Add-on's own SUPERVISOR_TOKEN.
- */
 import { errorMessage } from "../addon.ts";
 import type { Logger } from "../lib/ha_logger.ts";
 import type { HomeAssistantWs } from "../lib/ha_ws.ts";
@@ -16,7 +10,6 @@ const NOTIFICATION_ID = "typehass_automation_deploy";
 const NOTIFICATION_TITLE = "TypeHass automation deploy";
 const DISCARDED_EDITS_NOTIFICATION_ID = "typehass_discarded_edits";
 const DISCARDED_EDITS_NOTIFICATION_TITLE = "TypeHass discarded edits made on Home Assistant";
-/** Fired from Developer Tools, a script or an automation to deploy now. */
 const DEPLOY_EVENT = "typehass_deploy";
 
 export function createSupervisorHomeAssistant(
@@ -44,9 +37,6 @@ export function createSupervisorHomeAssistant(
       try {
         await post(`${SUPERVISOR_URL}/addons/self/restart`);
       } catch (error) {
-        // The Supervisor stops this container while the request is in flight,
-        // so a dropped connection (a TypeError from fetch) most likely means
-        // the restart is under way. HTTP errors are real failures.
         if (!(error instanceof TypeError)) throw error;
         logger.warn("Restart request ended early", errorMessage(error));
       }

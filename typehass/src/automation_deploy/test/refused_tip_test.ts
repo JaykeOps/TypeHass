@@ -2,10 +2,8 @@ import { equal, match } from "node:assert/strict";
 import { type AutomationDeploy, createAutomationDeploy } from "../mod.ts";
 import { createDeployFixture, type DeployFixture, VALID_ENTRYPOINT } from "./fixtures.ts";
 
-/** Seconds between polls: short, so a test sees many of them. */
 const FAST = 0.05;
 
-/** Resolve once `condition` holds; fail after about ten seconds. */
 async function waitFor(condition: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !condition(); i++) {
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -13,16 +11,10 @@ async function waitFor(condition: () => boolean): Promise<void> {
   equal(condition(), true, "condition never held");
 }
 
-/** Let several polls run. */
 function severalPolls(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, FAST * 1000 * 8));
 }
 
-/**
- * Deploy a signed commit, then start polling with an unsigned commit pushed
- * on top. The startup publish puts an Add-on commit on it, which becomes the
- * refused tip.
- */
 async function startWithRefusedTip(fx: DeployFixture): Promise<{
   deploy: AutomationDeploy;
   deployed: string;

@@ -1,12 +1,7 @@
-/**
- * The Add-on's SSH keys, and the git allowed-signers files that signature
- * verification reads.
- */
 import type { Logger } from "../../lib/ha_logger.ts";
 import { run } from "../system/command.ts";
 import { exists } from "../system/fs.ts";
 
-/** git allowed-signers files: the user's allowed keys, and the Add-on's. */
 export type SignersFiles = {
   allowed: string;
   addon: string;
@@ -77,17 +72,10 @@ export async function readPublicKey(dataDir: string, key: AddonKey): Promise<str
   return (await Deno.readTextFile(`${addonKeyFile(dataDir, key)}.pub`)).trim();
 }
 
-/**
- * The SSH key types that may be Allowed signers: composite ML-DSA keys, which
- * stay unforgeable if RSA and elliptic curves are broken (ADR 0002). Add a
- * type deliberately, with a test, when OpenSSH ships one.
- */
 export const POST_QUANTUM_KEY_TYPES: readonly string[] = ["ssh-mldsa44-ed25519"];
 
-/** The `ssh-keygen` command that creates a key an Allowed signer may use. */
 export const CREATE_POST_QUANTUM_KEY = "ssh-keygen -t mldsa44-ed25519";
 
-/** The listed keys that are Classical keys, as listed. Blank entries are ignored. */
 export function classicalKeysIn(allowedSigners: string[]): string[] {
   return allowedSigners
     .map((line) => line.trim())
@@ -97,17 +85,11 @@ export function classicalKeysIn(allowedSigners: string[]): string[] {
     });
 }
 
-/** `<type> <base64>` of a public key line, without the comment. */
 export function keyOf(publicKey: string): string | undefined {
   const [type, base64] = publicKey.trim().split(/\s+/);
   return type && base64 ? `${type} ${base64}` : undefined;
 }
 
-/**
- * Write both allowed-signers files. Neither of the Add-on's own keys is
- * allowed, even if listed, so neither can ever approve a deploy. Only the
- * signing key is in the Add-on's file: the transport key signs nothing.
- */
 export async function writeSignersFiles(
   files: SignersFiles,
   listedAutomationDeploySigners: string[],

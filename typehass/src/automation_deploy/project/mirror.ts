@@ -1,12 +1,5 @@
-/** Making the Automation project on Home Assistant match a staged commit. */
 import { MANAGED_PATHS } from "./managed_paths.ts";
 
-/**
- * Make `targetDir` match `sourceDir`: copy every regular file and delete
- * anything not in the source, except the Add-on-managed paths. Symlinks from
- * the commit are never followed or copied, and symlinks in the target are
- * deleted rather than written through.
- */
 export async function mirror(
   sourceDir: string,
   targetDir: string,

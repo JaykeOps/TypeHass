@@ -2,7 +2,6 @@ import { deepStrictEqual, equal, match } from "node:assert/strict";
 import { createAutomationDeploy } from "../mod.ts";
 import { createDeployFixture, readTree, VALID_ENTRYPOINT } from "./fixtures.ts";
 
-/** Long enough that no test ever sees a second poll. */
 const NEVER = 3600;
 
 Deno.test("firing typehass_deploy deploys a pushed signed commit without waiting for a poll", async () => {
@@ -12,7 +11,6 @@ Deno.test("firing typehass_deploy deploys a pushed signed commit without waiting
     fx.ha,
   );
   await deploy.start();
-  // The first poll seeds the empty repository; build on top of the seed.
   await deploy.deployNow();
   await fx.repository.pull();
   try {
@@ -39,7 +37,6 @@ Deno.test("firing typehass_deploy with nothing new to deploy changes nothing", a
     fx.ha,
   );
   await deploy.start();
-  // The first poll seeds the empty repository; build on top of the seed.
   await deploy.deployNow();
   await fx.repository.pull();
   try {
@@ -70,7 +67,6 @@ Deno.test("a deploy from typehass_deploy refuses an unsigned commit like a polle
     fx.ha,
   );
   await deploy.start();
-  // The first poll seeds the empty repository; build on top of the seed.
   await deploy.deployNow();
   await fx.repository.pull();
   try {
@@ -105,7 +101,6 @@ Deno.test("a deploy from typehass_deploy refuses a commit that fails deno check 
     fx.ha,
   );
   await deploy.start();
-  // The first poll seeds the empty repository; build on top of the seed.
   await deploy.deployNow();
   await fx.repository.pull();
   try {
@@ -139,7 +134,6 @@ Deno.test("typehass_deploy is ignored once the module is stopped", async () => {
   );
   await deploy.start();
   await deploy.stop();
-  // The first poll seeded the empty repository; build on top of the seed.
   await fx.repository.pull();
   await fx.repository.commitAndPush(
     { "main.ts": VALID_ENTRYPOINT },

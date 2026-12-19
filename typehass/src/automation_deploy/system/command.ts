@@ -1,7 +1,3 @@
-/**
- * Run `command` and return its trimmed stdout. Throws with its stderr when
- * it exits unsuccessfully.
- */
 export async function run(
   command: string,
   args: string[],

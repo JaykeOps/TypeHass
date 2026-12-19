@@ -8,10 +8,6 @@ type AutomationModule = {
   default?: (ctx: TypeHassContext) => unknown | Promise<unknown>;
 };
 
-/**
- * Import the Automation project's entrypoint and run its default export.
- * Never throws: a failure to load is returned as the result.
- */
 export async function loadAutomationProject(
   entrypoint: URL,
   ctx: TypeHassContext,
@@ -32,11 +28,6 @@ export async function loadAutomationProject(
   }
 }
 
-/**
- * Never resolves, and keeps the process running while it waits. A bare
- * pending promise doesn't: Deno exits once no timer, socket or other work is
- * left, so this holds a timer open of its own.
- */
 export function keepAlive(): Promise<never> {
   return new Promise<never>(() => {
     setInterval(() => {}, 2 ** 31 - 1);
@@ -47,10 +38,6 @@ function automationsLogger() {
   return createLogger("automations", logLevel());
 }
 
-/**
- * Open the Add-on's one WebSocket connection to Home Assistant. The
- * Automation project and the Automation deploy module share it.
- */
 export const connectHomeAssistant = async (): Promise<HomeAssistantWs> => {
   const HA_WS_URL = "ws://supervisor/core/websocket";
   const HA_TOKEN = supervisorToken();
@@ -62,10 +49,6 @@ export const connectHomeAssistant = async (): Promise<HomeAssistantWs> => {
   });
 };
 
-/**
- * Load the Automation project and hand the result to `reportLoadResult`. A
- * failed load leaves the Add-on running, so a fixed deploy can still arrive.
- */
 export const runAutomationDaemon = async (
   ha: HomeAssistantWs,
   reportLoadResult?: (result: LoadResult) => Promise<void>,

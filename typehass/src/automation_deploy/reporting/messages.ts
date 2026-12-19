@@ -1,14 +1,11 @@
-/** The Markdown of every notification the Automation deploy module raises. */
 import type { DiscardedEdit } from "../project/discarded_edits.ts";
 import { ENTRYPOINT } from "../project/staging.ts";
 import { CREATE_POST_QUANTUM_KEY } from "../git/keys.ts";
 
-/** The full command that creates a signing key an Allowed signer may use. */
 const CREATE_SIGNING_KEY = `${CREATE_POST_QUANTUM_KEY} -C "typehass signing" -f ~/.ssh/typehass_signing`;
 
 export function notConfiguredMessage(
   missing: string,
-  /** The Add-on transport key's public key. */
   transportKey: string,
 ): string {
   return [
@@ -33,9 +30,7 @@ export function notConfiguredMessage(
 }
 
 export function classicalSignersMessage(options: {
-  /** The Classical keys listed under `allowed_signers`. */
   keys: string[];
-  /** The Add-on transport key's public key. */
   transportKey: string;
 }): string {
   return [
@@ -85,9 +80,7 @@ export function historyRewrittenMessage(options: {
 
 export function unsignedCommitMessage(options: {
   tip: string;
-  /** Why the commit doesn't count as signed. */
   reason: string;
-  /** Whether the commits since the last deploy were verified. */
   fromLastDeploy: boolean;
 }): string {
   return `Refused to deploy \`${options.tip}\`. ${options.reason}.\n\n${
@@ -110,7 +103,6 @@ export function checkFailedMessage(tip: string, output: string): string {
 export function discardedEditsMessage(options: {
   edits: DiscardedEdit[];
   tip: string;
-  /** Whether there was no last deploy to compare the files with. */
   withoutBaseline: boolean;
 }): string {
   const list = options.edits
@@ -122,7 +114,6 @@ export function discardedEditsMessage(options: {
   return `${intro}\n\n${list}\n\nThe Automation repository is the only source of truth for the Automation project. Make the change there instead.`;
 }
 
-/** A Markdown code block that the text can't break out of. */
 function codeBlock(text: string): string {
   const longestFence = Math.max(
     2,

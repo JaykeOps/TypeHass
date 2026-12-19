@@ -10,10 +10,6 @@ import {
   VALID_ENTRYPOINT,
 } from "./fixtures.ts";
 
-/**
- * An existing user's Automation project on Home Assistant, as the Add-on's
- * SDK sync leaves it: their own files plus sdk/, deno.json and tsconfig.json.
- */
 async function writeExistingProject(fx: DeployFixture): Promise<Files> {
   const files: Files = {
     "main.ts": VALID_ENTRYPOINT,
@@ -54,7 +50,6 @@ function prefixed(prefix: string, files: Files): Files {
   );
 }
 
-/** The paths of every file in commit `sha` on the remote, sorted. */
 async function remotePaths(fx: DeployFixture, sha: string): Promise<string[]> {
   const listing = await fx.repository.remoteGit(
     "ls-tree",

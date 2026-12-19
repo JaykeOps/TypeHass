@@ -1,10 +1,3 @@
-/**
- * Test fixtures for the Automation deploy module: real SSH keys, a real bare
- * Automation repository with signed commits, and a fake Home Assistant port.
- *
- * Every git and ssh-keygen call runs with a hermetic environment, so the
- * machine's own git configuration never leaks into a test.
- */
 import { createLogger, type Logger } from "../../lib/ha_logger.ts";
 import {
   ADDON_SIGNING_KEY,
@@ -48,18 +41,11 @@ async function exec(
   return decoder.decode(output.stdout).trim();
 }
 
-/** A real SSH keypair made with ssh-keygen. */
 export type SshKey = {
-  /** Path to the private key (mode 0600). */
   privateKeyFile: string;
-  /** The public key line, e.g. `ssh-ed25519 AAAA... user@test`. */
   publicKey: string;
 };
 
-/**
- * An `ssh-keygen -t` key type: the post-quantum composite one that may be an
- * Allowed signer, and the classical ones that may not.
- */
 export type SshKeyType = "mldsa44-ed25519" | "ed25519" | "ecdsa" | "rsa";
 
 export async function createSshKey(
@@ -87,30 +73,18 @@ export async function createSshKey(
   };
 }
 
-/**
- * A hardware-backed FIDO key's public key line, a Classical key. No test can
- * make one without the hardware.
- */
 export const FIDO_PUBLIC_KEY =
   "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhAAAABHNzaDo= user@yubikey";
 
-/** File contents keyed by path relative to the repository root. */
 export type Files = Record<string, string>;
 
 export type CommitOptions = {
-  /** Key to sign with; omit for an unsigned commit. */
   signWith?: SshKey;
-  /** Paths to delete in the same commit. */
   delete?: string[];
-  /** Symbolic links to commit, as `{path: target}`. */
   symlinks?: Record<string, string>;
   message?: string;
 };
 
-/**
- * A bare Automation repository plus a working clone the "user" commits and
- * pushes from. The branch is `main`.
- */
 export class AutomationRepository {
   readonly branch = "main";
 
@@ -132,17 +106,14 @@ export class AutomationRepository {
     return repository;
   }
 
-  /** The `file://` URL the Add-on is configured with. */
   get url(): string {
     return `file://${this.remoteDir}`;
   }
 
-  /** Run git in the user's working clone and return its stdout. */
   git(...args: string[]): Promise<string> {
     return exec("git", args, { cwd: this.workDir });
   }
 
-  /** Write files, stage everything and commit. Returns the commit SHA. */
   async commit(files: Files, options: CommitOptions = {}): Promise<string> {
     for (const [path, content] of Object.entries(files)) {
       const target = `${this.workDir}/${path}`;
@@ -172,10 +143,6 @@ export class AutomationRepository {
     return await this.git("rev-parse", "HEAD");
   }
 
-  /**
-   * Merge `branch` into the current branch with a merge commit, the way a
-   * git host's web UI does. Returns the merge commit SHA.
-   */
   async merge(branch: string, options: CommitOptions = {}): Promise<string> {
     await this.git(
       ...signingArgs(options.signWith),
@@ -189,28 +156,23 @@ export class AutomationRepository {
     return await this.git("rev-parse", "HEAD");
   }
 
-  /** Push the current HEAD to the remote branch. */
   async push(): Promise<void> {
     await this.git("push", "-q", "--force", "origin", `HEAD:${this.branch}`);
   }
 
-  /** `git pull` the remote branch into the user's working clone. */
   async pull(): Promise<void> {
     await this.git("pull", "-q", "--ff-only", "origin", this.branch);
   }
 
-  /** Run git against the bare remote and return its stdout. */
   remoteGit(...args: string[]): Promise<string> {
     return exec("git", ["--git-dir", this.remoteDir, ...args]);
   }
 
-  /** The commits on the remote branch, newest first. */
   async remoteLog(): Promise<string[]> {
     const log = await this.remoteGit("rev-list", this.branch);
     return log.split("\n").filter(Boolean);
   }
 
-  /** Whether commit `sha` on the remote carries a good signature by `key`. */
   async isSignedBy(sha: string, key: SshKey): Promise<boolean> {
     const signersFile = `${this.remoteDir}/test_signers`;
     const [type, base64] = key.publicKey.split(" ");
@@ -226,7 +188,6 @@ export class AutomationRepository {
     return status === "G";
   }
 
-  /** The paths commit `sha` changes against its first parent, sorted. */
   async changedPaths(sha: string): Promise<string[]> {
     const paths = await this.remoteGit(
       "diff-tree",
@@ -240,16 +201,10 @@ export class AutomationRepository {
     return paths.split("\n").filter(Boolean).sort();
   }
 
-  /** The content of `path` at `ref` on the remote. */
   remoteFile(path: string, ref = this.branch): Promise<string> {
     return this.remoteGit("show", `${ref}:${path}`);
   }
 
-  /**
-   * Make the next push anyone sends to the remote lose a race: just before
-   * the remote accepts it, the user's working clone pushes its HEAD. The
-   * racing push is then rejected because the branch moved underneath it.
-   */
   async pushDuringNextPush(): Promise<void> {
     const hook = `${this.remoteDir}/hooks/pre-receive`;
     await Deno.writeTextFile(
@@ -266,7 +221,6 @@ env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM
     await Deno.chmod(hook, 0o755);
   }
 
-  /** Commit and push in one step. Returns the commit SHA. */
   async commitAndPush(
     files: Files,
     options: CommitOptions = {},
@@ -288,7 +242,6 @@ function signingArgs(key: SshKey | undefined): string[] {
     : ["-c", "commit.gpgsign=false"];
 }
 
-/** A logger that records every message instead of printing it. */
 export class RecordingLogger implements Logger {
   readonly entries: { level: string; message: string }[] = [];
 
@@ -308,18 +261,11 @@ export class RecordingLogger implements Logger {
     return this;
   }
 
-  /** The messages logged at `level`, oldest first. */
   messages(level: string): string[] {
     return this.entries.filter((entry) => entry.level === level).map((entry) => entry.message);
   }
 }
 
-/**
- * Serve `repository` over SSH from a fake git host that lets in only
- * `authorizedKey`, the way a deploy key works. It's an `ssh` on PATH that
- * checks the `-i` key the client offers and runs the git command locally.
- * Returns the `ssh://` URL to configure; disposing it restores PATH.
- */
 export async function serveOverSsh(
   repository: AutomationRepository,
   dir: string,
@@ -360,13 +306,10 @@ exec sh -c "git \${1#git-}"
   };
 }
 
-/** A Home Assistant port that records every call. */
 export class FakeHomeAssistant implements HomeAssistantPort {
   readonly states: DeployStateUpdate[] = [];
   readonly notifications: DeployNotification[] = [];
-  /** Number of times the deploy notification was cleared. */
   notificationsCleared = 0;
-  /** Number of times the Add-on asked to be restarted. */
   restarts = 0;
 
   restart(): Promise<void> {
@@ -389,7 +332,6 @@ export class FakeHomeAssistant implements HomeAssistantPort {
     return Promise.resolve();
   }
 
-  /** Every discarded-edits notification raised, oldest first. */
   readonly discardedEditsNotifications: DeployNotification[] = [];
 
   raiseDiscardedEditsNotification(
@@ -405,31 +347,21 @@ export class FakeHomeAssistant implements HomeAssistantPort {
     this.deployRequestHandlers.push(handler);
   }
 
-  /**
-   * Fire `typehass_deploy` with `eventData`, as Developer Tools, a script or
-   * an automation would. Resolves once every handler has finished.
-   */
   async fireDeployEvent(eventData: unknown = {}): Promise<void> {
     await Promise.all(
       this.deployRequestHandlers.map((handler) => handler(eventData)),
     );
   }
 
-  /** The most recent deploy state, as the sensor would show it. */
   get lastState(): DeployStateUpdate | undefined {
     return this.states.at(-1);
   }
 
-  /** The most recent notification raised. */
   get lastNotification(): DeployNotification | undefined {
     return this.notifications.at(-1);
   }
 }
 
-/**
- * Run `git gc` in the Add-on's local repository and prune every unreachable
- * object now, as git's automatic gc eventually does.
- */
 export async function collectAddonGarbage(
   config: AutomationDeployConfig,
 ): Promise<void> {
@@ -442,17 +374,12 @@ export async function collectAddonGarbage(
   ]);
 }
 
-/**
- * Delete the Add-on's local clone of the Automation repository, as if its
- * private data were partly lost. The deploy state is kept.
- */
 export async function deleteAddonRepository(
   config: AutomationDeployConfig,
 ): Promise<void> {
   await Deno.remove(`${config.dataDir}/repository.git`, { recursive: true });
 }
 
-/** Read every file under `dir` as `{relativePath: content}`. */
 export async function readTree(dir: string, prefix = ""): Promise<Files> {
   const files: Files = {};
   for await (const entry of Deno.readDir(`${dir}/${prefix}`)) {
@@ -466,7 +393,6 @@ export async function readTree(dir: string, prefix = ""): Promise<Files> {
   return files;
 }
 
-/** A minimal Automation project entrypoint that type-checks against the SDK. */
 export const VALID_ENTRYPOINT = `import type { TypeHassContext } from "typehass";
 
 export default function main({ logger }: TypeHassContext): void {
@@ -474,7 +400,6 @@ export default function main({ logger }: TypeHassContext): void {
 }
 `;
 
-/** Generated types as the Add-on's typegen would write them. */
 export const GENERATED_TYPES = `export const ENTITY_IDS = ["light.kitchen"] as const;
 export type EntityId = typeof ENTITY_IDS[number];
 
@@ -482,7 +407,6 @@ export const SERVICE_IDS = ["light.turn_on"] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 `;
 
-/** Typegen as the deploy module sees it: a file and a regeneration signal. */
 export class FakeTypegen {
   private listeners: (() => Promise<void>)[] = [];
 
@@ -492,11 +416,6 @@ export class FakeTypegen {
     this.listeners.push(listener);
   }
 
-  /**
-   * Write `types` (or leave the file as it is) and signal a regeneration, as
-   * typegen does after Home Assistant's entities or services change.
-   * Resolves once every listener has finished.
-   */
   async regenerate(types?: string): Promise<void> {
     if (types !== undefined) {
       await Deno.writeTextFile(this.generatedTypesFile, types);
@@ -505,44 +424,22 @@ export class FakeTypegen {
   }
 }
 
-/** Everything a deploy test needs, wired together in one temp directory. */
 export type DeployFixture = {
   dir: string;
   repository: AutomationRepository;
   ha: FakeHomeAssistant;
-  /** The Automation project directory on "Home Assistant". */
   projectDir: string;
-  /** An allowed signer: a post-quantum key. */
   user: SshKey;
-  /** The Add-on signing key, pre-generated in `config.dataDir`. */
   addonSigning: SshKey;
-  /** The Add-on transport key, pre-generated in `config.dataDir`. */
   addonTransport: SshKey;
-  /** A post-quantum key that is not allowed. */
   attacker: SshKey;
-  /** A classical key that is not allowed. */
   classicalAttacker: SshKey;
-  /** Signals regenerated types to every module built from `config`. */
   typegen: FakeTypegen;
-  /**
-   * Ready-to-use configuration; spread and override fields as needed. It
-   * polls only once an hour, so a test never sees a second poll unless it
-   * asks for a shorter interval.
-   */
   config: AutomationDeployConfig;
-  /**
-   * `start()` the module and wait for its startup publish and first fetch.
-   * It is stopped when the fixture is disposed.
-   */
   start(deploy: AutomationDeploy): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 };
 
-/**
- * Create a fresh fixture. Use it as
- * `await using fx = await createDeployFixture();` so the temp directory is
- * removed afterwards.
- */
 export async function createDeployFixture(): Promise<DeployFixture> {
   const dir = await Deno.makeTempDir({ prefix: "typehass-deploy-" });
   const keysDir = `${dir}/keys`;

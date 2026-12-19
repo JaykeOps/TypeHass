@@ -1,25 +1,3 @@
-/**
- * Automation deploy: everything between the Automation repository and the
- * Automation project on Home Assistant.
- *
- * Construct it with `createAutomationDeploy(config, ha)`, then `start()` the
- * polling loop or call `deployNow()`. Home Assistant is reached only through
- * the `HomeAssistantPort` you pass in.
- *
- * This file is the module's public interface. It wires the parts together
- * and owns when work runs: one task at a time, on the polling timer, on
- * deploy requests and on type regenerations. The layout:
- *
- * - `types.ts`: the public types, re-exported here.
- * - `deploy.ts`, `publish.ts`, `seed.ts`: the module's three tasks.
- * - `git/`: the Add-on's copy of the Automation repository, signature rules,
- *   keys, the Add-on's own commits and the record of the last deploy.
- * - `project/`: staging a commit and writing the Automation project.
- * - `reporting/`: the deploy sensor, notifications and their texts.
- * - `system/`: running subprocesses and small filesystem helpers.
- * - `daemon.ts`, `home_assistant.ts`: the Add-on's wiring and its adapter
- *   for the Home Assistant port; not used by this file.
- */
 import { errorMessage } from "../addon.ts";
 import { createLogger } from "../lib/ha_logger.ts";
 import { createAddonCommitter } from "./git/addon_commits.ts";
@@ -66,7 +44,6 @@ export function createAutomationDeploy(
 ): AutomationDeploy {
   const logger = config.logger ?? createLogger("automation-deploy");
   const repositoryUrl = config.repositoryUrl?.trim() || undefined;
-  // A Classical key in the list is a configuration error (ADR 0002).
   const classicalKeys = classicalKeysIn(config.allowedSigners);
   const configured = repositoryUrl !== undefined &&
     classicalKeys.length === 0 &&
@@ -108,7 +85,6 @@ export function createAutomationDeploy(
   let running: Promise<void> = Promise.resolve();
   let subscribed = false;
 
-  /** Make sure the keys, the local repository and the signers files exist. */
   async function prepare(): Promise<void> {
     await Deno.mkdir(config.dataDir, { recursive: true });
     await ensureKeys(config.dataDir, logger);
@@ -166,19 +142,16 @@ export function createAutomationDeploy(
     });
   }
 
-  /** Run `task` after every queued one, so git work never overlaps. */
   function enqueue(task: () => Promise<void>): Promise<void> {
     const next = running.then(task);
     running = next.catch(() => {});
     return next;
   }
 
-  /** Run one fetch-and-deploy, never two at once. */
   function deployNow(request: DeployRequest = {}): Promise<void> {
     return enqueue(() => fetchAndDeploy(request, "request"));
   }
 
-  /** Log a failed background deploy; nothing else would see it. */
   function logFailure(deploy: Promise<void>): Promise<void> {
     return deploy.catch((error) => logger.error("Automation deploy failed", errorMessage(error)));
   }
@@ -197,7 +170,6 @@ export function createAutomationDeploy(
   }
 
   async function reportLoadResult(result: LoadResult): Promise<void> {
-    // Nothing may run while not configured; keep the setup notification.
     if (!configured) return;
     const deployed = await deployedCommit.read();
     const commit = deployed ?? "the Automation project";
@@ -240,10 +212,6 @@ export function createAutomationDeploy(
   };
 }
 
-/**
- * The deploy request in a `typehass_deploy` event's data. Only a literal
- * `true` accepts a history rewrite; anything else is ignored.
- */
 function toDeployRequest(eventData: unknown): DeployRequest {
   const data = typeof eventData === "object" && eventData !== null ? eventData as Record<string, unknown> : {};
   return data.accept_history_rewrite === true ? { acceptHistoryRewrite: true } : {};

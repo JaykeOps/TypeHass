@@ -27,7 +27,7 @@ jobs:
       - name: Lint PR commit range
         uses: dagger/dagger-for-github@v8.4.1
         with:
-          version: v0.21.12
+          version: 1.0.0
           verb: call
           # lint-commits (.dagger/src/index.ts) wraps the commitlint module
           # pinned in dagger.json, so the PR check and a local run match.

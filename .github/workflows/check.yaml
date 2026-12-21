@@ -23,6 +23,6 @@ jobs:
       - name: Type-check, lint, test and build the Add-on images
         uses: dagger/dagger-for-github@v8.4.1
         with:
-          version: v0.21.12
+          version: 1.0.0
           verb: call
           args: check --source=.
